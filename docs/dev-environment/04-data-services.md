@@ -98,7 +98,7 @@ services:
 |---|---|
 | loan-status-service | `valkey`(`docker.io/valkey/valkey:9.2.1`)、`kafka` |
 | loan-notification-service | `kafka`、`mailpit`(`docker.io/axllent/mailpit:v1.34.1`) |
-| loan-portal-service | `wiremock`(バックエンド 3 サービスの API の模擬) |
+| loan-portal-service | `wiremock`(バックエンド 3 サービスの API の模擬。1 つの WireMock で、パスの先頭(`/loan-application/...`、`/loan-status/...`、`/loan-notification/...`)でサービスを分ける) |
 | bespoke-dev-portal-service | なし(KinD を使う。4.8 を参照) |
 | dora-metrics-service | なし(保存先が決まったら追加する) |
 
@@ -131,7 +131,7 @@ make run
 
 Spring Boot の DevTools、Quarkus の dev mode、`next dev` は、ソースを保存すると自動で反映されます。Go は `make run` を再実行します。
 
-> Spring Boot の Docker Compose 連携と、Quarkus の dev mode の Dev Services(依存サービスの自動起動)は無効にしています。どの言語でも `make deps-up` で起動した同じ依存サービスを使うためです。Quarkus の Dev Services は、テスト(`make test`)のときだけ使います。
+> Spring Boot の Docker Compose 連携(`spring-boot-docker-compose`)は使わず、Quarkus の dev mode の Dev Services(依存サービスの自動起動)は無効にしています。どの言語でも `make deps-up` で起動した同じ依存サービスを使うためです。Quarkus の Dev Services は、テスト(`make test`)のときだけ使います。
 
 ### API の呼び出し
 
@@ -199,8 +199,10 @@ GET status:<申込 ID>
 make kafka-consume
 # = docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 #     --bootstrap-server localhost:9092 --topic loan-application-events \
-#     --from-beginning --property print.headers=true
+#     --from-beginning --formatter-property print.headers=true
 ```
+
+> この教材で使う Kafka 4.3 のコンソールツールでは、`--property` は非推奨です。consumer は `--formatter-property`、producer は `--reader-property` を使います。
 
 ヘッダーに `ce_type`、`ce_source`、`ce_id` などの CloudEvents の属性が、値にイベントのデータ(JSON)が表示されます。
 
@@ -212,7 +214,7 @@ make kafka-consume
 make kafka-publish EVENT=dev/events/application-approved.txt
 ```
 
-サンプルのファイルは、1 行が 1 件のイベントです。ヘッダーと値をタブで区切ります(`kafka-console-producer.sh` の `parse.headers=true` の形式)。
+サンプルのファイルは、1 行が 1 件のイベントです。ヘッダーと値をタブで区切ります(`kafka-console-producer.sh --reader-property parse.headers=true` の形式)。
 
 ```
 ce_specversion:1.0,ce_type:loan.application.approved.v1,ce_source:/loan-application-service,ce_id:evt-0001,content-type:application/json	{"applicationId":"A-0001","decision":"APPROVED"}
