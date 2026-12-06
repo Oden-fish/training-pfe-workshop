@@ -59,7 +59,7 @@ name: loan-application-deps
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19.0
     environment:
       POSTGRES_DB: loan
       POSTGRES_USER: loan
@@ -73,7 +73,7 @@ services:
 
   kafka:
     # 単一ノードの KRaft で起動する。既定の設定で localhost:9092 を広告する
-    image: docker.io/apache/kafka:4.1.0
+    image: docker.io/apache/kafka:4.3.2
     ports:
       - "127.0.0.1:9092:9092"
     healthcheck:
@@ -83,7 +83,7 @@ services:
 
   credit-bureau:
     # 信用情報機関の API の模擬。スタブは dev/wiremock/ に置く
-    image: docker.io/wiremock/wiremock:3.13.0
+    image: docker.io/wiremock/wiremock:3.13.2
     ports:
       - "127.0.0.1:8089:8080"
     volumes:
@@ -96,8 +96,8 @@ services:
 
 | リポジトリ | compose.yaml に入れるもの |
 |---|---|
-| loan-status-service | `valkey`(`docker.io/valkey/valkey:9.0`)、`kafka` |
-| loan-notification-service | `kafka`、`mailpit`(`docker.io/axllent/mailpit`) |
+| loan-status-service | `valkey`(`docker.io/valkey/valkey:9.2.1`)、`kafka` |
+| loan-notification-service | `kafka`、`mailpit`(`docker.io/axllent/mailpit:v1.34.1`) |
 | loan-portal-service | `wiremock`(バックエンド 3 サービスの API の模擬) |
 | bespoke-dev-portal-service | なし(KinD を使う。4.8 を参照) |
 | dora-metrics-service | なし(保存先が決まったら追加する) |
