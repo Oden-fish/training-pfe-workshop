@@ -1,0 +1,13 @@
+# 勉強会で使う KinD のクラスター。make cluster-up で作る。
+# クラスターの名前とノードのイメージは Makefile が渡す(versions.env の KIND_NODE_IMAGE)
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  # メモリを節約するため、ノードは 1 台にする(control-plane にもアプリの Pod を配置できる)
+  - role: control-plane
+    extraPortMappings:
+      # Gateway(NodePort 30080)を、サーバーの localhost:8080 で公開する。サーバーの外からは接続できない
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: 127.0.0.1
+        protocol: TCP
