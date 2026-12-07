@@ -35,6 +35,13 @@ load-image: ## サーバーの Docker にあるイメージをクラスターに
 	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください" >&2; exit 1; }
 	kind load docker-image --name $(CLUSTER_NAME) $(IMAGE)
 
+# ko がローカルに作るイメージの名前には ko.local/ が付くので、付け直す
+.PHONY: load-apps
+load-apps: ## 各リポジトリで make image IMAGE_TAG=dev したイメージを、まとめてクラスターに入れる
+	docker tag ko.local/loan-notification-service:dev loan-notification-service:dev
+	kind load docker-image --name $(CLUSTER_NAME) loan-application-service:dev loan-status-service:dev \
+	  loan-notification-service:dev loan-portal-service:dev
+
 ##@ プラットフォームの部品
 
 ISTIO_CHARTS := https://blob.istio.io/istio-release/charts
