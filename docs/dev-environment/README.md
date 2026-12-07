@@ -56,12 +56,14 @@ Windows 11 の PC                         RHEL 10 のサーバー(開発者ご�
 | ファイル | 内容 |
 |---|---|
 | `.devcontainer/devcontainer.json` | Dev Container の定義(言語のツール、CLI、VS Code の拡張機能) |
+| `.devcontainer/post-create.sh` | Dev Container を作ったときに 1 回だけ実行する処理(kind のインストール、キャッシュの volume の所有者の修正、`gh auth setup-git`) |
 | `Makefile` | ビルド、テスト、起動などの共通の入口。`make help` で一覧を表示する |
-| `compose.yaml` | ローカルで動作確認するための依存サービス |
+| `compose.yaml` | ローカルで動作確認するための依存サービス(依存サービスがあるリポジトリだけ) |
 | `api/` | OpenAPI の定義と、動作確認用の `.http` ファイル |
+| `dev/` | 動作確認用のデータ(Kafka に送るサンプルのイベント、WireMock のスタブ) |
 | `.gitattributes` | 改行コードを LF にそろえる設定 |
 
-これらのファイルは、このガイドの内容に合わせて各リポジトリに順に追加していきます。
+リポジトリ固有の手順(起動の確認、期待する応答、設定の環境変数)は、各リポジトリの README に書いています。
 
 ## バージョン
 
