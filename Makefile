@@ -49,3 +49,13 @@ gateway: ## Gateway API の CRD、Istio、共有の Gateway を入れる
 	$(KUBECTL) apply -f cluster/gateway/gateway.yaml
 	$(KUBECTL) -n gateway-system wait gateway/shared --for=condition=Programmed --timeout=180s
 	$(KUBECTL) -n gateway-system rollout status deployment/shared-istio --timeout=180s
+
+.PHONY: data-operators
+data-operators: ## データサービスのオペレーター(CloudNativePG、Strimzi)を入れる
+	$(KUBECTL) apply --server-side -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/$(CNPG_VERSION)/cnpg-$(CNPG_VERSION:v%=%).yaml
+	$(KUBECTL) -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=300s
+	$(HELM) upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version $(STRIMZI_VERSION) \
+	  --namespace strimzi-system --create-namespace -f cluster/data-operators/strimzi-values.yaml --wait --timeout 5m
+
+.PHONY: platform
+platform: cluster-up gateway data-operators ## 上の 3 つをまとめて実行する(クラスター、Gateway、オペレーター)
