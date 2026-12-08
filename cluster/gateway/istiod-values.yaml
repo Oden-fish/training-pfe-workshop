@@ -1,0 +1,7 @@
+# istiod の Helm の values。Gateway API の実装として使うだけなので、小さくする。
+# アプリの Pod には、まだサイドカーを入れない(データプレーンのモードは後の章で決める)
+autoscaleEnabled: false
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi

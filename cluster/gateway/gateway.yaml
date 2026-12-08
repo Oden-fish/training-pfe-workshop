@@ -1,0 +1,50 @@
+# クラスターの入口。プラットフォームチームが 1 つだけ用意し、アプリは HTTPRoute をこの Gateway に結び付ける。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway-system
+---
+# Istio が自動で作る Deployment と Service の設定を上書きする
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shared-gateway-options
+  namespace: gateway-system
+data:
+  # KinD には LoadBalancer が無いので NodePort にする。30080 は cluster/kind.yaml の containerPort と合わせる
+  service: |
+    spec:
+      type: NodePort
+      ports:
+        - port: 80
+          nodePort: 30080
+  deployment: |
+    spec:
+      template:
+        spec:
+          containers:
+            - name: istio-proxy
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared
+  namespace: gateway-system
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: shared-gateway-options
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All

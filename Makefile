@@ -34,3 +34,18 @@ cluster-down: ## KinD のクラスターを消す(データも消える)
 load-image: ## サーバーの Docker にあるイメージをクラスターに入れる(例: make load-image IMAGE=loan-status-service:dev)
 	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください" >&2; exit 1; }
 	kind load docker-image --name $(CLUSTER_NAME) $(IMAGE)
+
+##@ プラットフォームの部品
+
+ISTIO_CHARTS := https://blob.istio.io/istio-release/charts
+
+.PHONY: gateway
+gateway: ## Gateway API の CRD、Istio、共有の Gateway を入れる
+	$(KUBECTL) apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
+	$(HELM) upgrade --install istio-base base --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
+	  --namespace istio-system --create-namespace --set defaultRevision=default --wait
+	$(HELM) upgrade --install istiod istiod --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
+	  --namespace istio-system -f cluster/gateway/istiod-values.yaml --wait --timeout 5m
+	$(KUBECTL) apply -f cluster/gateway/gateway.yaml
+	$(KUBECTL) -n gateway-system wait gateway/shared --for=condition=Programmed --timeout=180s
+	$(KUBECTL) -n gateway-system rollout status deployment/shared-istio --timeout=180s
