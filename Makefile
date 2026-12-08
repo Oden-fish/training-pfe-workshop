@@ -10,6 +10,9 @@ CONTEXT := kind-$(CLUSTER_NAME)
 # 別のクラスターを誤って操作しないように、接続先を常に指定する
 KUBECTL := kubectl --context $(CONTEXT)
 HELM := helm --kube-context $(CONTEXT)
+# kind load docker-image の代わり。レジストリから pull したイメージは、kind load では
+# 「content digest ... not found」で失敗する(手元に無い、ほかの CPU 用のイメージも入れようとするため)
+KIND_LOAD := bash cluster/load-image.sh $(CLUSTER_NAME)-control-plane
 
 .PHONY: help
 help: ## ターゲットの一覧を表示する
@@ -32,14 +35,14 @@ cluster-down: ## KinD のクラスターを消す(データも消える)
 
 .PHONY: load-image
 load-image: ## サーバーの Docker にあるイメージをクラスターに入れる(例: make load-image IMAGE=loan-status-service:dev)
-	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください" >&2; exit 1; }
-	kind load docker-image --name $(CLUSTER_NAME) $(IMAGE)
+	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください(空白区切りで複数指定できます)" >&2; exit 1; }
+	$(KIND_LOAD) $(IMAGE)
 
 # ko がローカルに作るイメージの名前には ko.local/ が付くので、付け直す
 .PHONY: load-apps
 load-apps: ## 各リポジトリで make image IMAGE_TAG=dev したイメージを、まとめてクラスターに入れる
 	docker tag ko.local/loan-notification-service:dev loan-notification-service:dev
-	kind load docker-image --name $(CLUSTER_NAME) loan-application-service:dev loan-status-service:dev \
+	$(KIND_LOAD) loan-application-service:dev loan-status-service:dev \
 	  loan-notification-service:dev loan-portal-service:dev
 
 ##@ プラットフォームの部品
