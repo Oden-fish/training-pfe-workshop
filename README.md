@@ -5,6 +5,6 @@ Platform Engineering 勉強会(与信審査版)の手順書・環境構築スク
 | 場所 | 内容 |
 |---|---|
 | [`docs/dev-environment/`](docs/dev-environment/README.md) | 開発環境ガイド(PC、RHEL のサーバー、Dev Container) |
-| `docs/ch2/` | Ch2: クラスターの作成とアプリのデプロイ。[1. KinD のクラスターを作る](docs/ch2/01-cluster.md)、[2. Gateway を用意する](docs/ch2/02-gateway.md)、[3. データサービスのオペレーターを入れる](docs/ch2/03-data-operators.md) |
+| `docs/ch2/` | Ch2: クラスターの作成とアプリのデプロイ。[1. KinD のクラスターを作る](docs/ch2/01-cluster.md)、[2. Gateway を用意する](docs/ch2/02-gateway.md)、[3. データサービスのオペレーターを入れる](docs/ch2/03-data-operators.md)、[4. アプリをデプロイする](docs/ch2/04-deploy-app.md) |
 | `cluster/`、`Makefile` | クラスターの設定と、作成・インストール用のターゲット(`make help`) |
 | `versions.env` | ツール、プラットフォームの部品、イメージのバージョン |
