@@ -1,5 +1,5 @@
-# istiod の Helm の values。Gateway API の実装として使うだけなので、小さくする。
-# アプリの Pod には、まだサイドカーを入れない(データプレーンのモードは後の章で決める)
+# istiod の Helm の values。データプレーンは ambient(サイドカーを使わない方式)。勉強会用に小さくする
+profile: ambient
 autoscaleEnabled: false
 resources:
   requests:
