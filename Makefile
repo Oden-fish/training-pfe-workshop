@@ -69,3 +69,12 @@ data-operators: ## データサービスのオペレーター(CloudNativePG、St
 
 .PHONY: platform
 platform: cluster-up gateway data-operators ## 上の 3 つをまとめて実行する(クラスター、Gateway、オペレーター)
+
+TEKTON_RELEASES := https://infra.tekton.dev/tekton-releases
+
+.PHONY: tekton
+tekton: ## Tekton(Pipelines と Dashboard)を入れる
+	$(KUBECTL) apply --server-side -f $(TEKTON_RELEASES)/pipeline/previous/$(TEKTON_PIPELINES_VERSION)/release.yaml
+	$(KUBECTL) apply --server-side -f $(TEKTON_RELEASES)/dashboard/previous/$(TEKTON_DASHBOARD_VERSION)/release.yaml
+	$(KUBECTL) -n tekton-pipelines wait deployment --all --for=condition=Available --timeout=300s
+	$(KUBECTL) -n tekton-pipelines-resolvers wait deployment --all --for=condition=Available --timeout=300s
