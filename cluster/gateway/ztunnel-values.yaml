@@ -1,0 +1,5 @@
+# ztunnel の Helm の values。ノードごとに 1 つ動き、メッシュに入れた Pod の間の通信を mTLS で暗号化する
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi

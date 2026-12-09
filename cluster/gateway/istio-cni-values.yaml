@@ -1,0 +1,6 @@
+# istio-cni の Helm の values。メッシュに入れた Pod の通信を ztunnel に向ける
+profile: ambient
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi

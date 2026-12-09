@@ -50,12 +50,16 @@ load-apps: ## 各リポジトリで make image IMAGE_TAG=dev したイメージ�
 ISTIO_CHARTS := https://blob.istio.io/istio-release/charts
 
 .PHONY: gateway
-gateway: ## Gateway API の CRD、Istio、共有の Gateway を入れる
+gateway: ## Gateway API の CRD、Istio(ambient)、共有の Gateway を入れる
 	$(KUBECTL) apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
 	$(HELM) upgrade --install istio-base base --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
 	  --namespace istio-system --create-namespace --set defaultRevision=default --wait
 	$(HELM) upgrade --install istiod istiod --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
 	  --namespace istio-system -f cluster/gateway/istiod-values.yaml --wait --timeout 5m
+	$(HELM) upgrade --install istio-cni cni --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
+	  --namespace istio-system -f cluster/gateway/istio-cni-values.yaml --wait --timeout 5m
+	$(HELM) upgrade --install ztunnel ztunnel --repo $(ISTIO_CHARTS) --version $(ISTIO_VERSION) \
+	  --namespace istio-system -f cluster/gateway/ztunnel-values.yaml --wait --timeout 5m
 	$(KUBECTL) apply -f cluster/gateway/gateway.yaml
 	$(KUBECTL) -n gateway-system wait gateway/shared --for=condition=Programmed --timeout=180s
 	$(KUBECTL) -n gateway-system rollout status deployment/shared-istio --timeout=180s

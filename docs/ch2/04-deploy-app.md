@@ -66,6 +66,12 @@ kubectl -n loan-screening exec loan-kafka-dual-role-0 -- bin/kafka-console-consu
   --formatter-property print.headers=true --timeout-ms 5000   # 5 秒後に TimeoutException と表示されて終わる
 ```
 
+アプリ間の通信が、サービスメッシュ(ambient)で暗号化されていることも確認できます。ztunnel のログに、接続元と接続先の ID(`spiffe://...`)が出ます。
+
+```bash
+kubectl -n istio-system logs ds/ztunnel --tail=200 | grep 'dst.hbone_addr' | grep 'loan-kafka' | tail -3
+```
+
 ## 5. 片付ける
 
 ```bash
