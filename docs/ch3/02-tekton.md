@@ -17,12 +17,10 @@ make tekton
 kubectl get pods -n tekton-pipelines   # すべて Running
 ```
 
-Pipeline で使うイメージは大きいので、サーバーの Docker にあるものをクラスターに入れておきます。Dev Container のイメージは、すでにサーバーにあります。
+Pipeline で使うイメージは大きいので、先にクラスターに入れておきます。`make load-image` は、サーバーの Docker に無いイメージを pull してから、クラスターに入れます。
 
 ```bash
 source versions.env
-docker pull docker:$DOCKER_VERSION-dind
-docker pull docker:$DOCKER_VERSION-cli
 make load-image IMAGE="docker:$DOCKER_VERSION-dind docker:$DOCKER_VERSION-cli"
 make load-image IMAGE="mcr.microsoft.com/devcontainers/java:25 mcr.microsoft.com/devcontainers/go:1.27"
 make load-image IMAGE="mcr.microsoft.com/devcontainers/javascript-node:26 mcr.microsoft.com/devcontainers/base:ubuntu-24.04"

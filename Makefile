@@ -34,7 +34,7 @@ cluster-down: ## KinD のクラスターを消す(データも消える)
 	kind delete cluster --name $(CLUSTER_NAME)
 
 .PHONY: load-image
-load-image: ## サーバーの Docker にあるイメージをクラスターに入れる(例: make load-image IMAGE=loan-status-service:dev)
+load-image: ## イメージをクラスターに入れる。サーバーの Docker に無ければ pull する(例: make load-image IMAGE=loan-status-service:dev)
 	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください(空白区切りで複数指定できます)" >&2; exit 1; }
 	$(KIND_LOAD) $(IMAGE)
 
