@@ -6,7 +6,7 @@
 |---|---|
 | PR | テスト(サービスは `make lint test`、chart は `make lint`) |
 | `main`、`release/*` への push | テストの後、レジストリに push(サービスは `make image`、chart は `make push`) |
-| タグ `v1.2.3`(chart だけ) | テストの後、バージョン `1.2.3` の chart を push |
+| タグ `v1.2.3` | テストの後、chart はバージョン `1.2.3` を push。サービスはイメージを作り直さず、タグ `1.2.3` を追加する(Ch4-4) |
 
 | push するもの | 名前とタグ |
 |---|---|

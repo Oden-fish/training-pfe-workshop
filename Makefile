@@ -76,6 +76,66 @@ tekton: ## Tekton(Pipelines と Dashboard)を入れる
 	$(KUBECTL) -n tekton-pipelines wait deployment --all --for=condition=Available --timeout=300s
 	$(KUBECTL) -n tekton-pipelines-resolvers wait deployment --all --for=condition=Available --timeout=300s
 
+##@ GitOps(Ch4)
+
+ARGOCD_MANIFEST := https://raw.githubusercontent.com/argoproj/argo-cd/$(ARGOCD_VERSION)/manifests/install.yaml
+# Git のリポジトリの URL の共通部分。既定は、このリポジトリと同じ Owner(例: https://github.com/<owner>)
+GIT_BASE ?= $(patsubst %/,%,$(dir $(shell git remote get-url origin 2>/dev/null)))
+GITOPS_REPO_URL ?= $(GIT_BASE)/training-pfe-platform-gitops
+GITOPS_REVISION ?= main
+ENVIRONMENTS_REPO_URL ?= $(GIT_BASE)/training-pfe-loan-screening-environments
+ENVIRONMENTS_REVISION ?= main
+# 環境ごとの名前空間(Argo CD が作る)
+ENVIRONMENTS := dev staging production
+
+.PHONY: argocd
+argocd: ## Argo CD を入れ、画面を Gateway(http://argocd.localhost:8080/)で公開する
+	$(KUBECTL) create namespace argocd --dry-run=client -o yaml | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) apply --server-side -n argocd -f $(ARGOCD_MANIFEST)
+	@# 設定は別の field manager で入れる(install.yaml を入れ直しても消えないようにするため)
+	$(KUBECTL) apply --server-side --field-manager=workshop -f cluster/argocd/
+	@# 設定(argocd-cmd-params-cm)は起動のときに読むので、入れた後に作り直す
+	$(KUBECTL) -n argocd rollout restart deployment/argocd-server deployment/argocd-repo-server deployment/argocd-applicationset-controller
+	$(KUBECTL) -n argocd rollout restart statefulset/argocd-application-controller
+	$(KUBECTL) -n argocd rollout status deployment -l app.kubernetes.io/part-of=argocd --timeout=300s
+	$(KUBECTL) -n argocd rollout status statefulset -l app.kubernetes.io/part-of=argocd --timeout=300s
+
+.PHONY: argocd-password
+argocd-password: ## Argo CD の admin の初期パスワードを表示する
+	@$(KUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+
+.PHONY: gitops
+gitops: ## root の Application を作り、platform-gitops と環境リポジトリを Argo CD に読ませる
+	@GITOPS_REPO_URL='$(GITOPS_REPO_URL)' GITOPS_REVISION='$(GITOPS_REVISION)' \
+	  ENVIRONMENTS_REPO_URL='$(ENVIRONMENTS_REPO_URL)' ENVIRONMENTS_REVISION='$(ENVIRONMENTS_REVISION)' \
+	  APP_REGISTRY='$(APP_REGISTRY)' bash scripts/gitops-root.sh | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n argocd get applications
+
+.PHONY: argocd-repo-creds
+argocd-repo-creds: ## private のリポジトリを読むトークンを Argo CD に登録する(GIT_BASE で始まるリポジトリに使う。トークンは入力を求める)
+	@KUBECTL='$(KUBECTL)' GIT_BASE='$(GIT_BASE)' bash scripts/argocd-repo-creds.sh
+
+.PHONY: wait-environments
+wait-environments: ## 3 つの環境の Application が Healthy になるまで待つ(1 つあたり最大 15 分)
+	@for env in $(ENVIRONMENTS); do \
+	  app=loan-screening-$$env; \
+	  echo "== $$app"; \
+	  timeout 300 bash -c "until $(KUBECTL) -n argocd get application $$app > /dev/null 2>&1; do sleep 5; done" \
+	    || { echo "Application $$app ができません(make gitops を実行しましたか)" >&2; exit 1; }; \
+	  $(KUBECTL) -n argocd wait application $$app --for=jsonpath='{.status.health.status}'=Healthy --timeout=900s; \
+	done
+	$(KUBECTL) -n argocd get applications
+
+.PHONY: environments
+environments: ## 環境ごとの Argo CD の状態と、動いているイメージを表示する
+	@$(KUBECTL) -n argocd get applications -l app.kubernetes.io/part-of=loan-screening-application \
+	  -o custom-columns='APPLICATION:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,CHART:.spec.sources[0].targetRevision'
+	@for env in $(ENVIRONMENTS); do \
+	  echo; echo "== loan-screening-$$env"; \
+	  $(KUBECTL) -n loan-screening-$$env get deployment -l app.kubernetes.io/instance=loan \
+	    -o custom-columns='DEPLOYMENT:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image' 2>/dev/null || true; \
+	done
+
 ##@ 与信審査アプリ(Ch2-4)
 
 APP_RELEASE := loan
