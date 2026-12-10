@@ -1,0 +1,25 @@
+# Argo CD の設定。公式のマニフェスト(install.yaml)を入れた後に、make argocd が別の field manager で apply する
+# (install.yaml を入れ直しても、ここで設定した値は消えない)。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cmd-params-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # TLS は Gateway の手前で終わらせる前提で、argocd-server は HTTP で待ち受ける(勉強会の Gateway は HTTP だけ)
+  server.insecure: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # Git の変更を確かめる間隔(既定は 120 秒)。クラスターは外から接続できず、GitHub の webhook を受け取れないので、短くする
+  timeout.reconciliation: 60s
