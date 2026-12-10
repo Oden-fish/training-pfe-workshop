@@ -42,15 +42,13 @@ gh run watch --repo "$GH_OWNER/training-pfe-loan-status-service"
 docker manifest inspect docker.io/<名前空間>/loan-status-service:sha-<短い SHA>
 ```
 
-## 3. レジストリのイメージをデプロイする
+## 3. 新しいイメージをデプロイする
 
-`training-pfe-helm-loan-screening-application` の Dev Container で、取得元と各サービスのタグを指定します。タグは、各リポジトリの `main` の最新のコミットの SHA(先頭の 7 文字)です。
+Ch2-4 の `make deploy-app` は、`versions.env` の chart のバージョンが決めたイメージを使います。CI が push したばかりのイメージを試すときは、`training-pfe-workshop` の Dev Container で、そのサービスのタグを指定します。タグは、そのリポジトリの `main` の最新のコミットの SHA(先頭の 7 文字)です。
 
 ```bash
-make deploy-local REGISTRY=docker.io/<名前空間> HELM_ARGS="\
-  --set services.application.tag=sha-xxxxxxx \
-  --set services.status.tag=sha-xxxxxxx \
-  --set services.notification.tag=sha-xxxxxxx \
-  --set services.portal.tag=sha-xxxxxxx"
+make deploy-app HELM_ARGS="--set services.status.tag=sha-xxxxxxx"
 make smoke
 ```
+
+chart の CI が push した新しいバージョンを試すときは、`make deploy-app APP_CHART_VERSION=0.0.0-sha-xxxxxxx` と指定します。動作を確認できたら、chart の既定のタグ(chart のリポジトリの `chart/values.yaml`)と、`versions.env` の `LOAN_SCREENING_CHART_VERSION` を更新します。
