@@ -38,13 +38,6 @@ load-image: ## イメージをクラスターに入れる。サーバーの Dock
 	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください(空白区切りで複数指定できます)" >&2; exit 1; }
 	$(KIND_LOAD) $(IMAGE)
 
-# ko がローカルに作るイメージの名前には ko.local/ が付くので、付け直す
-.PHONY: load-apps
-load-apps: ## 各リポジトリで make image IMAGE_TAG=dev したイメージを、まとめてクラスターに入れる
-	docker tag ko.local/loan-notification-service:dev loan-notification-service:dev
-	$(KIND_LOAD) loan-application-service:dev loan-status-service:dev \
-	  loan-notification-service:dev loan-portal-service:dev
-
 ##@ プラットフォームの部品
 
 ISTIO_CHARTS := https://blob.istio.io/istio-release/charts
@@ -82,3 +75,49 @@ tekton: ## Tekton(Pipelines と Dashboard)を入れる
 	$(KUBECTL) apply --server-side -f $(TEKTON_RELEASES)/dashboard/previous/$(TEKTON_DASHBOARD_VERSION)/release.yaml
 	$(KUBECTL) -n tekton-pipelines wait deployment --all --for=condition=Available --timeout=300s
 	$(KUBECTL) -n tekton-pipelines-resolvers wait deployment --all --for=condition=Available --timeout=300s
+
+##@ 与信審査アプリ(Ch2-4)
+
+APP_RELEASE := loan
+APP_NAMESPACE := loan-screening
+# サービスのイメージと chart の取得元。既定は CI の push 先(versions.env)
+APP_REGISTRY ?= $(IMAGE_REGISTRY)/$(IMAGE_NAMESPACE)
+APP_CHART ?= oci://$(APP_REGISTRY)/loan-screening-application
+APP_CHART_VERSION ?= $(LOAN_SCREENING_CHART_VERSION)
+# helm に渡す追加の引数(例: HELM_ARGS="--set services.status.tag=dev")
+HELM_ARGS ?=
+BASE_URL ?= http://localhost:8080
+# load-dev-images の対象
+SERVICES ?= loan-application-service loan-status-service loan-notification-service loan-portal-service
+
+.PHONY: deploy-app
+deploy-app: ## アプリを、レジストリの chart とイメージでインストールし、動くまで待つ
+	@# 名前空間を先に作り、サービスメッシュ(Istio の ambient)に入れる
+	$(KUBECTL) create namespace $(APP_NAMESPACE) --dry-run=client -o yaml | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) label namespace $(APP_NAMESPACE) istio.io/dataplane-mode=ambient --overwrite
+	$(HELM) upgrade --install $(APP_RELEASE) $(APP_CHART) --version $(APP_CHART_VERSION) \
+	  --namespace $(APP_NAMESPACE) --set image.registry=$(APP_REGISTRY) $(HELM_ARGS)
+	$(KUBECTL) -n $(APP_NAMESPACE) wait kafka/loan-kafka cluster.postgresql.cnpg.io/loan-postgresql --for=condition=Ready --timeout=600s
+	@# 更新のときも、新しい Pod が動くまで待つ(condition=Available は古い Pod が動いていれば成り立つ)
+	$(KUBECTL) -n $(APP_NAMESPACE) rollout status deployment -l app.kubernetes.io/instance=$(APP_RELEASE) --timeout=600s
+	$(HELM) list --namespace $(APP_NAMESPACE)
+
+.PHONY: smoke
+smoke: ## ポータルからイベントを送り、status と notification に届くことを確認する
+	BASE_URL=$(BASE_URL) bash scripts/smoke.sh
+
+.PHONY: undeploy-app
+undeploy-app: ## アプリをアンインストールする(データも消える)
+	$(HELM) uninstall $(APP_RELEASE) --namespace $(APP_NAMESPACE) --wait
+	$(KUBECTL) delete namespace $(APP_NAMESPACE)
+
+# 手元で作ったイメージに、レジストリのイメージと同じ名前(タグは dev)を付けて入れる。
+# chart の image.registry を変えずに、タグだけで差し替えられるようにするため。
+# ko がローカルに作るイメージ(notification)の名前には ko.local/ が付く
+.PHONY: load-dev-images
+load-dev-images: ## 各リポジトリで make image IMAGE_TAG=dev したイメージをクラスターに入れる(例: make load-dev-images SERVICES=loan-status-service)
+	for s in $(SERVICES); do \
+	  src="$$s:dev"; docker image inspect "$$src" > /dev/null 2>&1 || src="ko.local/$$s:dev"; \
+	  docker tag "$$src" "$(APP_REGISTRY)/$$s:dev"; \
+	done
+	$(KIND_LOAD) $(foreach s,$(SERVICES),$(APP_REGISTRY)/$(s):dev)

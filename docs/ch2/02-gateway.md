@@ -38,7 +38,7 @@ PC のブラウザ ──(VS Code のポート転送)──▶ サーバーの 1
 
 Istio のデータプレーンには、Pod ごとに Envoy を入れる **sidecar** と、ノードごとの ztunnel を共有する **ambient** の 2 つの方式があります。この教材では ambient を使います。Pod にコンテナを追加しないので、メモリの消費が少なく、メッシュに入れるときにアプリの Pod を作り直す必要もありません。
 
-メッシュに入るのは、ラベル `istio.io/dataplane-mode=ambient` を付けた名前空間の Pod だけです。アプリの名前空間には、Ch2-4 の `make deploy-local` がこのラベルを付けます。
+メッシュに入るのは、ラベル `istio.io/dataplane-mode=ambient` を付けた名前空間の Pod だけです。アプリの名前空間には、Ch2-4 の `make deploy-app` がこのラベルを付けます。
 
 ## 役割の分担
 

@@ -2,44 +2,35 @@
 
 与信審査アプリの 4 つのサービスを、Helm chart でクラスターに入れます。アプリはまだ Hello World の段階ですが、サービスとデータサービスのつながりは一通り確認できます。
 
-> CI(Ch3)ができるまでは、手元でビルドしたイメージを使います。CI ができた後は、手順 1 と 2 の代わりに、レジストリのイメージを使います。
+chart とサービスのイメージは、CI(Ch3)がレジストリに push したものを使います。手元でビルドする必要はありません。
 
-## 1. イメージを作る
+| 使うもの | 取得元 |
+|---|---|
+| chart | `oci://<IMAGE_REGISTRY>/<IMAGE_NAMESPACE>/loan-screening-application`、バージョンは `versions.env` の `LOAN_SCREENING_CHART_VERSION` |
+| サービスのイメージ | `<IMAGE_REGISTRY>/<IMAGE_NAMESPACE>/<サービス名>:sha-<短い SHA>`。タグは chart の既定値で決まっている |
 
-4 つのサービスのリポジトリを、それぞれ Dev Container で開いて実行します。
+chart のバージョンを決めれば、4 つのサービスのイメージも決まります。chart の既定のタグは、4 つを組み合わせて動作を確認したものです。
 
-```bash
-make image IMAGE_TAG=dev
-```
+> レジストリは認証なしで pull します。Docker Hub では、ログインしていない pull に回数の上限(送信元の IP アドレスごと)があります。上限に達して `ImagePullBackOff` になったときは、講師に相談してください。
 
-対象: `training-pfe-loan-application-service`、`training-pfe-loan-status-service`、`training-pfe-loan-notification-service`、`training-pfe-loan-portal-service`
-
-## 2. イメージをクラスターに入れる
+## 1. インストールする
 
 `training-pfe-workshop` の Dev Container で実行します。
 
 ```bash
-make load-apps
+make deploy-app
 ```
 
-1 つのサービスだけを入れ直すときは、`make load-image IMAGE=loan-status-service:dev` を実行し、`kubectl -n loan-screening rollout restart deployment/loan-status-service` で Pod を作り直します(notification は、名前を付け直すために `make load-apps` を使います)。
-
-## 3. インストールする
-
-`training-pfe-helm-loan-screening-application` をクローンし、Dev Container で開いて実行します。
+名前空間 `loan-screening` を作ってサービスメッシュ(Istio の ambient)に入れ、chart をインストールして、すべての Pod が動くまで待ちます。イメージの取得と、PostgreSQL や Kafka の起動を待つので、5 分ほどかかります。待っている間に Pod が何度か再起動することがありますが、データサービスの準備ができれば起動します。
 
 ```bash
-make deploy-local
-```
-
-PostgreSQL と Kafka の起動を待つので、数分かかります。待っている間に Pod が何度か再起動することがありますが、データサービスの準備ができれば起動します。
-
-```bash
+helm list -n loan-screening                            # CHART が loan-screening-application-<バージョン>
 kubectl -n loan-screening get pods                     # すべて Running
+kubectl -n loan-screening get deploy -o wide           # IMAGES がレジストリのイメージ
 kubectl -n loan-screening get cluster.postgresql.cnpg.io,kafka,kafkatopic,httproute
 ```
 
-## 4. 動作を確認する
+## 2. 動作を確認する
 
 コマンドで通しの確認をします。
 
@@ -72,9 +63,42 @@ kubectl -n loan-screening exec loan-kafka-dual-role-0 -- bin/kafka-console-consu
 kubectl -n istio-system logs ds/ztunnel --tail=200 | grep 'dst.hbone_addr' | grep 'loan-kafka' | tail -3
 ```
 
-## 5. 片付ける
+## 3. 自分のサービスだけを差し替える(任意)
+
+サービスを変更したときは、そのサービスのイメージだけを手元で作ってクラスターに入れ、ほかのサービスはレジストリのイメージのまま確認できます。ここでは `loan-status-service` を例にします。
+
+1. `training-pfe-loan-status-service` の Dev Container で、イメージを作ります。
+
+   ```bash
+   make image IMAGE_TAG=dev
+   ```
+
+2. `training-pfe-workshop` の Dev Container で、イメージをクラスターに入れ、そのサービスのタグだけを `dev` にします。
+
+   ```bash
+   make load-dev-images SERVICES=loan-status-service
+   make deploy-app HELM_ARGS="--set services.status.tag=dev"
+   ```
+
+   `load-dev-images` は、手元のイメージ(`loan-status-service:dev`)に、レジストリのイメージと同じ名前(`<IMAGE_REGISTRY>/<IMAGE_NAMESPACE>/loan-status-service:dev`)を付けてから入れます。chart の取得元を変えずに、タグだけで差し替えられます。`HELM_ARGS` で指定する名前は、`application`、`status`、`notification`、`portal` です。
+
+3. 同じタグ(`dev`)のイメージを作り直したときは、もう一度クラスターに入れ、Pod を作り直します。
+
+   ```bash
+   make load-dev-images SERVICES=loan-status-service
+   kubectl -n loan-screening rollout restart deployment/loan-status-service
+   ```
+
+レジストリのイメージに戻すときは、`HELM_ARGS` を付けずに `make deploy-app` を実行します。
+
+## 4. 片付ける
 
 ```bash
-make undeploy-local   # アプリとデータだけを消す(chart の Dev Container)
-make cluster-down     # クラスターごと消す(workshop の Dev Container)
+make undeploy-app     # アプリとデータだけを消す
+make cluster-down     # クラスターごと消す
 ```
+
+## 補足
+
+- **chart を変更するとき**は、`training-pfe-helm-loan-screening-application` の Dev Container で、手元の chart をインストールして確認します(`make deploy-local REGISTRY=<IMAGE_REGISTRY>/<IMAGE_NAMESPACE>`)。詳しくは、そのリポジトリの README を参照してください。
+- **chart のバージョンを上げるとき**は、chart のリポジトリの CI が push した新しいバージョン(`0.0.0-sha-<短い SHA>`)で動作を確認し、`versions.env` の `LOAN_SCREENING_CHART_VERSION` を書き換えます。一時的に別のバージョンを試すときは、`make deploy-app APP_CHART_VERSION=<バージョン>` と指定します。
