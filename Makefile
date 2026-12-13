@@ -106,9 +106,14 @@ argocd-password: ## Argo CD の admin の初期パスワードを表示する
 
 .PHONY: gitops
 gitops: ## root の Application を作り、platform-gitops と環境リポジトリを Argo CD に読ませる
-	@GITOPS_REPO_URL='$(GITOPS_REPO_URL)' GITOPS_REVISION='$(GITOPS_REVISION)' \
+	@# Crossplane が入っていれば(Ch5)、プラットフォームの API も Argo CD に入れさせる。
+	@# 判定を自動にしているのは、Ch5 の後に make gitops を実行し直したときに、API(と、それを使うデータ)を消さないため
+	@PLATFORM_APIS_ENABLED="$$($(KUBECTL) get crd configurations.pkg.crossplane.io > /dev/null 2>&1 && echo true || echo false)"; \
+	  echo "プラットフォームの API(Crossplane): $$PLATFORM_APIS_ENABLED"; \
+	  GITOPS_REPO_URL='$(GITOPS_REPO_URL)' GITOPS_REVISION='$(GITOPS_REVISION)' \
 	  ENVIRONMENTS_REPO_URL='$(ENVIRONMENTS_REPO_URL)' ENVIRONMENTS_REVISION='$(ENVIRONMENTS_REVISION)' \
-	  APP_REGISTRY='$(APP_REGISTRY)' bash scripts/gitops-root.sh | $(KUBECTL) apply --server-side -f -
+	  APP_REGISTRY='$(APP_REGISTRY)' PLATFORM_APIS_ENABLED="$$PLATFORM_APIS_ENABLED" \
+	  bash scripts/gitops-root.sh | $(KUBECTL) apply --server-side -f -
 	$(KUBECTL) -n argocd get applications
 
 .PHONY: argocd-repo-creds
@@ -135,6 +140,22 @@ environments: ## 環境ごとの Argo CD の状態と、動いているイメー
 	  $(KUBECTL) -n loan-screening-$$env get deployment -l app.kubernetes.io/instance=loan \
 	    -o custom-columns='DEPLOYMENT:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image' 2>/dev/null || true; \
 	done
+
+##@ プラットフォーム API(Ch5)
+
+CROSSPLANE_CHARTS := https://charts.crossplane.io/stable
+
+.PHONY: crossplane
+crossplane: ## Crossplane を入れる(プラットフォームの API は、make gitops の後に Argo CD が入れる)
+	$(HELM) upgrade --install crossplane crossplane --repo $(CROSSPLANE_CHARTS) --version $(CROSSPLANE_VERSION:v%=%) \
+	  --namespace crossplane-system --create-namespace -f cluster/crossplane/values.yaml --wait --timeout 5m
+	$(KUBECTL) -n crossplane-system rollout status deployment --timeout=300s
+
+.PHONY: platform-apis
+platform-apis: ## プラットフォームの API(Configuration)と関数の状態を表示する
+	@$(KUBECTL) get configurations.pkg.crossplane.io,functions.pkg.crossplane.io
+	@echo
+	@$(KUBECTL) get xrd
 
 ##@ 与信審査アプリ(Ch2-4)
 
