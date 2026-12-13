@@ -105,11 +105,21 @@ kubectl get kafkatopics -n team-a   # example-broker-loan-audit-events が増え
 
 ## 5. 片付ける
 
+先に XR を消し、消え終わってから名前空間を消します。
+
 ```bash
+kubectl delete db,mb --all -n team-a   # 消え終わるまで待つ(1 分ほど)
 kubectl delete namespace team-a
 ```
 
 XR を消すと、Crossplane が作ったリソース(CloudNativePG の `Cluster` など)も消えます。DB のデータ(PVC)も消えます。
+
+`MessageBroker` の Composition は、Crossplane の `Usage` で消す順序を決めています(`KafkaTopic` → `Kafka` → `KafkaNodePool`)。`KafkaTopic` には Strimzi の finalizer が付いていて、Topic Operator がブローカーからトピックを消してから finalizer を外すためです。名前空間をいきなり消すと、Topic Operator も同時に消えるので、`KafkaTopic` が消えずに名前空間の削除が止まります。止まったときは、finalizer を手で外します。
+
+```bash
+kubectl get kafkatopics -n team-a -o name \
+  | xargs -r -n1 kubectl patch -n team-a --type json -p '[{"op":"remove","path":"/metadata/finalizers"}]'
+```
 
 ## 補足
 
