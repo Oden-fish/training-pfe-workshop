@@ -30,4 +30,4 @@ kubectl api-resources --api-group=kafka.strimzi.io
 make platform
 ```
 
-これらの部品は、Ch4 で Argo CD による管理(GitOps)に移します。
+これらの部品は、Ch4 で Argo CD を入れた後も `make` で管理します。Ch4 で Argo CD に任せるのは、アプリの環境(dev / staging / production)だけです。

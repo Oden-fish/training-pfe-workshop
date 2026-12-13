@@ -7,7 +7,9 @@ Platform Engineering 勉強会(与信審査版)の手順書・環境構築スク
 | [`docs/dev-environment/`](docs/dev-environment/README.md) | 開発環境ガイド(PC、RHEL のサーバー、Dev Container) |
 | `docs/ch2/` | Ch2: クラスターの作成とアプリのデプロイ。[1. KinD のクラスターを作る](docs/ch2/01-cluster.md)、[2. Gateway を用意する](docs/ch2/02-gateway.md)、[3. データサービスのオペレーターを入れる](docs/ch2/03-data-operators.md)、[4. アプリをデプロイする](docs/ch2/04-deploy-app.md) |
 | `docs/ch3/` | Ch3: CI。[1. GitHub Actions](docs/ch3/01-github-actions.md)、[2. Tekton](docs/ch3/02-tekton.md) |
+| `docs/ch4/` | Ch4: GitOps。[1. Argo CD を入れる](docs/ch4/01-argocd.md)、[2. 環境を Git から作る](docs/ch4/02-environments.md)、[3. 環境を PR で変える](docs/ch4/03-change-by-pr.md)、[4. リリースと環境の昇格](docs/ch4/04-release-flow.md) |
 | `cluster/`、`Makefile` | クラスターの設定と、作成・インストール・アプリのデプロイ用のターゲット(`make help`) |
 | `scripts/setup-ci.sh` | GitHub Actions の push 先の登録 |
+| `scripts/setup-promote.sh` | GitHub Actions が環境リポジトリに PR を出すためのトークンの登録(Ch4-4) |
 | `scripts/smoke.sh` | デプロイしたアプリの通しの確認(`make smoke`) |
 | `versions.env` | ツール、プラットフォームの部品、イメージ、アプリの chart のバージョン |
