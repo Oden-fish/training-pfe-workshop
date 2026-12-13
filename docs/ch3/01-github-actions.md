@@ -15,7 +15,38 @@
 
 ## 1. push 先を登録する(最初の 1 回だけ)
 
-レジストリでアクセストークンを作ります。Docker Hub の場合は、**Account settings → Personal access tokens** で、権限を **Read & Write** にします。
+### トークンを作る
+
+レジストリでアクセストークンを作ります。Docker Hub の場合は、**Account settings → Personal access tokens → Generate new token** で、次のように設定します。
+
+- Access permissions: **Read & Write**(既定の **Read-only** のままでは push できません)
+
+作ったトークン(`dckr_pat_` で始まる)は、作成した直後の画面でしか表示されません。
+
+### トークンを確かめる
+
+登録する前に、トークンが有効か、push できるかを確かめます。`training-pfe-workshop` の Dev Container で実行します。トークンは入力を求められ、画面や履歴には残りません。
+
+```bash
+source versions.env
+U="$IMAGE_NAMESPACE"   # Docker Hub のユーザー名。名前空間と違うときは書き換える
+read -rsp "Docker Hub のトークン: " T; echo
+curl -sS -u "$U:$T" \
+  "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$IMAGE_NAMESPACE/loan-status-service:pull,push" \
+  | jq -c 'if .token then .token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | (. + "===") | .[0:(length - length % 4)]
+           | @base64d | fromjson | .access[0].actions else . end'
+unset T
+```
+
+Docker Hub が返すトークンには、許された操作(`pull`、`push`)が入っています。それを表示します。
+
+| 表示 | 意味 |
+|---|---|
+| `["pull","push"]` | 有効で、push できる。登録に進む |
+| `["pull"]` | トークンは有効だが push できない。権限が Read-only か、ユーザー名と名前空間の組み合わせが違う |
+| `{"details":"incorrect username or password"}` | ユーザー名かトークンが違う。値の誤りか、トークンが削除・失効している |
+
+### 登録する
 
 `training-pfe-workshop` の Dev Container で、次のスクリプトを実行します。push 先は `versions.env` の `IMAGE_REGISTRY` と `IMAGE_NAMESPACE` です。
 
@@ -26,6 +57,8 @@ bash scripts/setup-ci.sh   # トークンの入力を求められる
 このスクリプトは、各リポジトリに変数(`IMAGE_REGISTRY`、`IMAGE_NAMESPACE`、`REGISTRY_USERNAME`)とシークレット(`REGISTRY_PASSWORD`)を登録します。登録していないリポジトリでは、テストだけが動き、push は行われません。
 
 > Docker Hub では、最初の push のときにリポジトリが自動で作られます。公開範囲はアカウントの既定の設定(**Default privacy**)に従います。KinD から認証なしで pull するので、Public にしてください。
+
+うまくいかないときは、失敗した実行のログ(`gh run view <ID> --repo <リポジトリ> --log-failed`)を見ます。ステップ「レジストリにログインする」で `unauthorized: incorrect username or password` と出るときは、トークンかユーザー名が違います。publish のステップの push で `denied` や `unauthorized` と出るときは、トークンの権限が Read-only か、名前空間が違います。どちらも、上の「トークンを確かめる」で確かめてから、`setup-ci.sh` で登録し直し、失敗した実行を **Re-run failed jobs** で動かし直します。
 
 ## 2. 動かす
 

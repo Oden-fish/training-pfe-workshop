@@ -54,6 +54,8 @@ tkn pipelinerun logs --last -f -n ci
 make registry-secret REGISTRY_USERNAME=<ユーザー名>   # トークンの入力を求められる
 ```
 
+トークンが有効で push できるかは、Ch3-1 の「トークンを確かめる」と同じコマンドで確かめられます。push が `unauthorized` や `denied` で失敗したときも、そこで確かめてから登録し直してください。
+
 push 先を指定して動かします。サービスも chart も、同じ Pipeline です。
 
 ```bash
