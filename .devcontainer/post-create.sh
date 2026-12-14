@@ -13,6 +13,10 @@ arch="$(dpkg --print-architecture)"
 sudo curl -fsSLo /usr/local/bin/kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${arch}"
 sudo chmod 0755 /usr/local/bin/kind
 
+echo "==> Crossplane の CLI ${CROSSPLANE_VERSION} をインストールする(Ch5)"
+sudo curl -fsSLo /usr/local/bin/crossplane "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_${arch}/crossplane"
+sudo chmod 0755 /usr/local/bin/crossplane
+
 echo "==> Git の認証に GitHub CLI を使う"
 if gh auth status >/dev/null 2>&1; then
   gh auth setup-git

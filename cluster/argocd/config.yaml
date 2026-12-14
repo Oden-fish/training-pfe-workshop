@@ -23,3 +23,31 @@ metadata:
 data:
   # Git の変更を確かめる間隔(既定は 120 秒)。クラスターは外から接続できず、GitHub の webhook を受け取れないので、短くする
   timeout.reconciliation: 60s
+  # プラットフォームの API(Ch5)の XR の状態。Crossplane の Ready が True になったら Healthy とする。
+  # これが無いと、Argo CD は XR を作った直後に Healthy と見なす(データサービスの準備ができる前に、アプリを入れてしまう)。
+  # Argo CD は *.crossplane.io の状態を判断できるが、独自のグループ(platform.example.com)は判断できない
+  resource.customizations: |
+    "platform.example.com/*":
+      health.lua: |
+        hs = { status = "Progressing", message = "準備中です" }
+        if obj.status == nil or obj.status.conditions == nil then
+          return hs
+        end
+        for _, c in ipairs(obj.status.conditions) do
+          if c.type == "Synced" and c.status == "False" then
+            hs.status = "Degraded"
+            hs.message = c.message
+            return hs
+          end
+        end
+        for _, c in ipairs(obj.status.conditions) do
+          if c.type == "Ready" and c.status == "True" then
+            hs.status = "Healthy"
+            hs.message = ""
+            return hs
+          end
+          if c.type == "Ready" and c.message ~= nil then
+            hs.message = c.message
+          end
+        end
+        return hs

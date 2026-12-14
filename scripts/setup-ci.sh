@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# GitHub Actions の CI がイメージと Helm chart を push できるように、
+# GitHub Actions の CI がイメージ、Helm chart、Crossplane のパッケージを push できるように、
 # 各リポジトリに変数とシークレットを登録する。何度実行してもよい(上書きする)。
 #
 # 使い方:
@@ -29,6 +29,8 @@ REPOS=(
   training-pfe-bespoke-dev-portal-service
   training-pfe-dora-metrics-service
   training-pfe-helm-loan-screening-application
+  # Crossplane の Configuration パッケージ(Ch5)
+  training-pfe-platform-apis
 )
 
 echo "対象:   ${OWNER} の ${#REPOS[@]} リポジトリ"

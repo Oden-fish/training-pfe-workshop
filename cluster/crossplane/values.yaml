@@ -1,0 +1,8 @@
+# Crossplane の Helm chart の values(make crossplane で使う)。
+# 勉強会のクラスターはノード 1 台でメモリが少ないので、requests を既定値より小さくする
+resourcesCrossplane:
+  requests: { cpu: 50m, memory: 192Mi }
+  limits: { memory: 512Mi }
+resourcesRBACManager:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 256Mi }
