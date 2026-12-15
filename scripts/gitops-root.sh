@@ -39,4 +39,12 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # Crossplane の Provider や Configuration が入るまでは、それが足すリソースの種類(CRD)がまだ無く、
+    # 最初の同期が失敗することがある。間を空けて試し直す
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
 YAML
