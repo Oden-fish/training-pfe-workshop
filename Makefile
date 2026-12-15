@@ -152,10 +152,24 @@ crossplane: ## Crossplane を入れる(プラットフォームの API は、mak
 	$(KUBECTL) -n crossplane-system rollout status deployment --timeout=300s
 
 .PHONY: platform-apis
-platform-apis: ## プラットフォームの API(Configuration)と関数の状態を表示する
-	@$(KUBECTL) get configurations.pkg.crossplane.io,functions.pkg.crossplane.io
+platform-apis: ## プラットフォームの API(Configuration)、関数、Provider の状態を表示する
+	@$(KUBECTL) get configurations.pkg.crossplane.io,functions.pkg.crossplane.io,providers.pkg.crossplane.io
 	@echo
 	@$(KUBECTL) get xrd
+
+##@ 開発環境(Ch6)
+
+DEV_PORTAL_URL ?= http://devportal.localhost:8080/
+
+.PHONY: dev-environments
+dev-environments: ## 開発環境(Environment)の一覧を表示する
+	@$(KUBECTL) get environments.platform.example.com -A
+
+.PHONY: dev-portal
+dev-portal: ## 開発者ポータルの状態と URL を表示する
+	@$(KUBECTL) -n dev-portal get deployment,pods
+	@echo
+	@echo "画面: $(DEV_PORTAL_URL)"
 
 ##@ 与信審査アプリ(Ch2-4)
 

@@ -17,6 +17,10 @@ echo "==> Crossplane の CLI ${CROSSPLANE_VERSION} をインストールする(C
 sudo curl -fsSLo /usr/local/bin/crossplane "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bin/linux_${arch}/crossplane"
 sudo chmod 0755 /usr/local/bin/crossplane
 
+echo "==> vCluster の CLI ${VCLUSTER_VERSION} をインストールする(Ch6)"
+sudo curl -fsSLo /usr/local/bin/vcluster "https://github.com/loft-sh/vcluster/releases/download/${VCLUSTER_VERSION}/vcluster-linux-${arch}"
+sudo chmod 0755 /usr/local/bin/vcluster
+
 echo "==> Git の認証に GitHub CLI を使う"
 if gh auth status >/dev/null 2>&1; then
   gh auth setup-git

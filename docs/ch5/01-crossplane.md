@@ -19,6 +19,7 @@ Ch5 では、データサービスを**プラットフォームの API** とし�
 | [Ch5-2](02-try-xr.md) | API を使って、DB と Kafka を作ってみる |
 | [Ch5-3](03-environments.md) | 環境のデータサービスを、chart から API に切り替える |
 | [Ch5-4](04-platform-api-release.md) | プラットフォームの API を変更して、リリースする |
+| [Ch5-5](05-cloud-compositions.md) | クラウド(AWS、Google Cloud)の Composition を読む |
 
 ## 前提
 
