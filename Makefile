@@ -171,6 +171,22 @@ dev-portal: ## 開発者ポータルの状態と URL を表示する
 	@echo
 	@echo "画面: $(DEV_PORTAL_URL)"
 
+##@ アプリの実行基盤(Ch7)
+
+DAPR_CHARTS := https://dapr.github.io/helm-charts/
+
+.PHONY: dapr
+dapr: ## Dapr(制御プレーン)を入れる。アプリで使うかどうかは、環境の values の dapr.enabled で決める
+	$(HELM) upgrade --install dapr dapr --repo $(DAPR_CHARTS) --version $(DAPR_VERSION:v%=%) \
+	  --namespace dapr-system --create-namespace -f cluster/dapr/values.yaml --wait --timeout 5m
+	$(KUBECTL) -n dapr-system rollout status deployment --timeout=300s
+
+.PHONY: dapr-status
+dapr-status: ## Dapr の制御プレーンと、アプリが使う Component と Subscription を表示する
+	@$(KUBECTL) -n dapr-system get pods
+	@echo
+	@$(KUBECTL) get components.dapr.io,subscriptions.dapr.io -A
+
 ##@ 与信審査アプリ(Ch2-4)
 
 APP_RELEASE := loan

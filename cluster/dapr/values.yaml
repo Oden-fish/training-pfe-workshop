@@ -1,0 +1,24 @@
+# Dapr の Helm chart の values(make dapr で使う)。
+# 与信審査アプリは、Dapr の機能のうち pub/sub と状態管理(state store)だけを使う。
+# 勉強会のクラスターはノード 1 台でメモリが少ないので、使わない部品は入れず、requests を小さくする
+global:
+  ha:
+    enabled: false
+  # actor と workflow / jobs は使わないので、placement と scheduler(etcd を 3 台動かす)を入れない
+  actors:
+    enabled: false
+  scheduler:
+    enabled: false
+  logAsJson: true
+dapr_operator:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 256Mi }
+dapr_sidecar_injector:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 256Mi }
+dapr_sentry:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 256Mi }

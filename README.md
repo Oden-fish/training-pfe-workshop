@@ -10,6 +10,7 @@ Platform Engineering 勉強会(与信審査版)の手順書・環境構築スク
 | `docs/ch4/` | Ch4: GitOps。[1. Argo CD を入れる](docs/ch4/01-argocd.md)、[2. 環境を Git から作る](docs/ch4/02-environments.md)、[3. 環境を PR で変える](docs/ch4/03-change-by-pr.md)、[4. リリースと環境の昇格](docs/ch4/04-release-flow.md) |
 | `docs/ch5/` | Ch5: プラットフォームの API(Crossplane)。[1. Crossplane とプラットフォームの API を入れる](docs/ch5/01-crossplane.md)、[2. API を使って DB と Kafka を作ってみる](docs/ch5/02-try-xr.md)、[3. 環境のデータサービスを API に切り替える](docs/ch5/03-environments.md)、[4. プラットフォームの API を変更して、リリースする](docs/ch5/04-platform-api-release.md)、[5. クラウドの Composition を読む](docs/ch5/05-cloud-compositions.md) |
 | `docs/ch6/` | Ch6: 開発環境の払い出し(vCluster)。[1. 自分用の開発環境を API で作る](docs/ch6/01-dev-environments.md)、[2. 開発者ポータルの画面から、開発環境を作る](docs/ch6/02-dev-portal.md) |
+| `docs/ch7/` | Ch7: アプリの実行基盤(Dapr、OpenFeature)。[1. Dapr で、アプリから Kafka と Valkey の接続を外す](docs/ch7/01-dapr.md)、[2. 機能フラグで、アプリの動きを環境ごとに変える](docs/ch7/02-feature-flags.md) |
 | `cluster/`、`Makefile` | クラスターの設定と、作成・インストール・アプリのデプロイ用のターゲット(`make help`) |
 | `scripts/setup-ci.sh` | GitHub Actions の push 先の登録(イメージ、chart、Crossplane のパッケージ) |
 | `scripts/setup-promote.sh` | GitHub Actions が環境リポジトリに PR を出すためのトークンの登録(Ch4-4) |
