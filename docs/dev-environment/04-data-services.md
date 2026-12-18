@@ -34,6 +34,7 @@ PostgreSQL、Valkey(Redis 互換)、Kafka を使う API を、開発環境でど
 | Kafka | `localhost:9092` | 認証なし(PLAINTEXT) | application、status、notification |
 | WireMock | `localhost:8089` | 管理 API は `/__admin` | application(信用情報機関の模擬)、portal(バックエンドの模擬) |
 | Mailpit | SMTP `localhost:1025`、画面 `localhost:8025` | 認証なし | notification |
+| flagd | `localhost:8013`(gRPC) | 認証なし。フラグの定義は各リポジトリの `dev/flags/flags.json` | application、notification、portal(Ch7 の機能フラグ) |
 
 **アプリ**
 
