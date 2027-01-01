@@ -1,0 +1,42 @@
+# Knative Serving が、クラスターの中だけで使う URL(http://<名前>.<名前空間>.svc.cluster.local)の入口。
+# 外からの入口には、ほかのアプリと同じ共有の Gateway(gateway-system/shared)を使う(config.yaml の external-gateways)。
+# 共有の Gateway と分けているのは、中だけで使うサービスに、外から届かないようにするため
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: knative-local-gateway-options
+  namespace: knative-serving
+data:
+  deployment: |
+    spec:
+      template:
+        spec:
+          containers:
+            - name: istio-proxy
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: knative-local-gateway
+  namespace: knative-serving
+  annotations:
+    # クラスターの外に公開しない
+    networking.istio.io/service-type: ClusterIP
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: knative-local-gateway-options
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All

@@ -1,0 +1,41 @@
+# Argo Rollouts の Helm chart の values(make rollouts で使う)。勉強会のクラスター用に小さくする
+controller:
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  # Gateway API の plugin。HTTPRoute の weight とヘッダーのルールを書き換えて、リクエストを振り分ける。
+  # 公式の手順には、起動のときに GitHub から取得する方法もあるが、クラスターから GitHub に出られない環境でも
+  # 使えるように、イメージから取り出す。
+  # image のタグは、make rollouts が versions.env の ROLLOUTS_GATEWAY_API_PLUGIN_VERSION で上書きする
+  initContainers:
+    - name: copy-gateway-api-plugin
+      image: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:latest
+      command: ["/bin/sh", "-c"]
+      args: ["cp /bin/rollouts-plugin-trafficrouter-gatewayapi /plugins"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: plugins, mountPath: /plugins }
+  trafficRouterPlugins:
+    - name: argoproj-labs/gatewayAPI
+      location: file:///plugins/rollouts-plugin-trafficrouter-gatewayapi
+  volumes:
+    - name: plugins
+      emptyDir: {}
+  volumeMounts:
+    - { name: plugins, mountPath: /plugins }
+# 使う振り分けの方法(Gateway API)以外の権限を与えない
+providerRBAC:
+  providers:
+    istio: false
+    smi: false
+    ambassador: false
+    awsLoadBalancerController: false
+    awsAppMesh: false
+    traefik: false
+    apisix: false
+    contour: false
+    glooPlatform: false
+    gatewayAPI: true

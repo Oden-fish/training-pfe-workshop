@@ -1,0 +1,49 @@
+# Knative Serving の設定。公式のマニフェストを入れた後に、make knative が別の field manager で apply する
+# (公式のマニフェストを入れ直しても、ここで設定した値は消えない)。
+#
+# 入口に Gateway API を使う(net-gateway-api)。Knative が、サービスごとに HTTPRoute を作る
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-network
+  namespace: knative-serving
+data:
+  ingress-class: gateway-api.ingress.networking.knative.dev
+---
+# どの Gateway を使うか
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-gateway
+  namespace: knative-serving
+data:
+  external-gateways: |
+    - class: istio
+      gateway: gateway-system/shared
+      service: gateway-system/shared-istio
+      supported-features:
+        - HTTPRouteRequestTimeout
+  local-gateways: |
+    - class: istio
+      gateway: knative-serving/knative-local-gateway
+      service: knative-serving/knative-local-gateway-istio
+      supported-features:
+        - HTTPRouteRequestTimeout
+---
+# サービスの URL: http://<名前>.<名前空間>.knative.localhost:8080/(*.localhost は、ブラウザと curl が 127.0.0.1 として扱う)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-domain
+  namespace: knative-serving
+data:
+  knative.localhost: ""
+---
+# タグを付けたリビジョンを、URL だけでなくヘッダー(Knative-Serving-Tag: <タグ>)でも選べるようにする
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-features
+  namespace: knative-serving
+data:
+  tag-header-based-routing: Enabled

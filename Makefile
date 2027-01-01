@@ -139,6 +139,9 @@ environments: ## 環境ごとの Argo CD の状態と、動いているイメー
 	  echo; echo "== loan-screening-$$env"; \
 	  $(KUBECTL) -n loan-screening-$$env get deployment -l app.kubernetes.io/instance=loan \
 	    -o custom-columns='DEPLOYMENT:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image' 2>/dev/null || true; \
+	  : "Argo Rollouts(Ch8)で動かしているもの"; \
+	  $(KUBECTL) -n loan-screening-$$env get rollouts.argoproj.io -l app.kubernetes.io/instance=loan --no-headers --ignore-not-found \
+	    -o custom-columns="ROLLOUT:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image" 2>/dev/null || true; \
 	done
 
 ##@ プラットフォーム API(Ch5)
@@ -187,6 +190,56 @@ dapr-status: ## Dapr の制御プレーンと、アプリが使う Component と
 	@echo
 	@$(KUBECTL) get components.dapr.io,subscriptions.dapr.io -A
 
+##@ リリース戦略(Ch8)
+
+ARGO_CHARTS := https://argoproj.github.io/argo-helm
+
+.PHONY: rollouts
+rollouts: ## Argo Rollouts(と Gateway API の plugin)を入れる。アプリで使うかどうかは、環境の values の rollout.enabled で決める
+	$(HELM) upgrade --install argo-rollouts argo-rollouts --repo $(ARGO_CHARTS) --version $(ARGO_ROLLOUTS_CHART_VERSION) \
+	  --namespace argo-rollouts --create-namespace -f cluster/argo-rollouts/values.yaml \
+	  --set "controller.initContainers[0].image=ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:$(ROLLOUTS_GATEWAY_API_PLUGIN_VERSION)" \
+	  --wait --timeout 5m
+	$(KUBECTL) -n argo-rollouts rollout status deployment --timeout=300s
+
+.PHONY: traffic
+traffic: ## ポータルに COUNT 回リクエストを送り、応答したバージョンを数える(例: make traffic BASE_URL=http://dev.localhost:8080 HEADER="x-canary: true")
+	@BASE_URL="$(BASE_URL)" COUNT="$(COUNT)" HEADER="$(HEADER)" bash scripts/traffic.sh
+
+KNATIVE_SERVING_RELEASE := https://github.com/knative/serving/releases/download/knative-$(KNATIVE_SERVING_VERSION)
+KNATIVE_NET_GATEWAY_API_RELEASE := https://github.com/knative-extensions/net-gateway-api/releases/download/knative-$(KNATIVE_NET_GATEWAY_API_VERSION)
+KNATIVE_APP_NAMESPACE := loan-knative
+# make knative-app が使うバックエンドの環境
+KNATIVE_APP_BACKENDS ?= loan-screening-dev
+
+.PHONY: knative
+knative: ## Knative Serving を入れる(入口は、共有の Gateway を Gateway API で使う)
+	$(KUBECTL) apply --server-side -f $(KNATIVE_SERVING_RELEASE)/serving-crds.yaml
+	$(KUBECTL) wait crd -l knative.dev/crd-install=true --for=condition=Established --timeout=120s
+	@# --force-conflicts: Knative は、webhook の設定を起動した後に自分で書き換える。入れ直したときに、その項目の競合で失敗しないようにする
+	$(KUBECTL) apply --server-side --force-conflicts -f $(KNATIVE_SERVING_RELEASE)/serving-core.yaml
+	$(KUBECTL) apply --server-side --force-conflicts -f $(KNATIVE_NET_GATEWAY_API_RELEASE)/net-gateway-api.yaml
+	$(KUBECTL) -n knative-serving rollout status deployment --timeout=300s
+	$(KUBECTL) apply --server-side -f cluster/knative/gateway.yaml
+	@# 設定は別の field manager で入れる(公式のマニフェストを入れ直しても消えないようにするため)
+	$(KUBECTL) apply --server-side --field-manager=workshop --force-conflicts -f cluster/knative/config.yaml
+	$(KUBECTL) -n knative-serving wait gateway/knative-local-gateway --for=condition=Programmed --timeout=180s
+
+.PHONY: knative-app
+knative-app: ## ポータルを Knative の Service として動かす(例: make knative-app TAG=sha-1234567)
+	@test -n "$(TAG)" || { echo "TAG=<ポータルのイメージのタグ> を指定してください(make environments で確かめられます)" >&2; exit 1; }
+	@IMAGE="$(APP_REGISTRY)/loan-portal-service:$(TAG)" NAMESPACE="$(KNATIVE_APP_NAMESPACE)" BACKENDS="$(KNATIVE_APP_BACKENDS)" \
+	  bash scripts/knative-app.sh | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n $(KNATIVE_APP_NAMESPACE) wait configuration.serving.knative.dev/loan-portal --for=condition=Ready --timeout=180s
+	$(KUBECTL) -n $(KNATIVE_APP_NAMESPACE) wait ksvc/loan-portal --for=condition=Ready --timeout=180s
+	$(KUBECTL) -n $(KNATIVE_APP_NAMESPACE) get ksvc,revision
+
+.PHONY: undeploy-knative
+undeploy-knative: ## Knative Serving と、make knative-app で動かしたものを消す
+	@KUBECTL="$(KUBECTL)" bash scripts/undeploy-knative.sh $(KNATIVE_APP_NAMESPACE) cluster/knative/gateway.yaml \
+	  $(KNATIVE_NET_GATEWAY_API_RELEASE)/net-gateway-api.yaml \
+	  $(KNATIVE_SERVING_RELEASE)/serving-core.yaml $(KNATIVE_SERVING_RELEASE)/serving-crds.yaml
+
 ##@ 与信審査アプリ(Ch2-4)
 
 APP_RELEASE := loan
@@ -198,6 +251,9 @@ APP_CHART_VERSION ?= $(LOAN_SCREENING_CHART_VERSION)
 # helm に渡す追加の引数(例: HELM_ARGS="--set services.status.tag=dev")
 HELM_ARGS ?=
 BASE_URL ?= http://localhost:8080
+# traffic で送る回数と、付けるヘッダー
+COUNT ?= 100
+HEADER ?=
 # load-dev-images の対象
 SERVICES ?= loan-application-service loan-status-service loan-notification-service loan-portal-service
 

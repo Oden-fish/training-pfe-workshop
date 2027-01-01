@@ -21,6 +21,10 @@ echo "==> vCluster の CLI ${VCLUSTER_VERSION} をインストールする(Ch6)"
 sudo curl -fsSLo /usr/local/bin/vcluster "https://github.com/loft-sh/vcluster/releases/download/${VCLUSTER_VERSION}/vcluster-linux-${arch}"
 sudo chmod 0755 /usr/local/bin/vcluster
 
+echo "==> Argo Rollouts の kubectl の plugin ${ARGO_ROLLOUTS_VERSION} をインストールする(Ch8)"
+sudo curl -fsSLo /usr/local/bin/kubectl-argo-rollouts "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/kubectl-argo-rollouts-linux-${arch}"
+sudo chmod 0755 /usr/local/bin/kubectl-argo-rollouts
+
 echo "==> Git の認証に GitHub CLI を使う"
 if gh auth status >/dev/null 2>&1; then
   gh auth setup-git
