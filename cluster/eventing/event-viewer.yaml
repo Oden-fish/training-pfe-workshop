@@ -1,0 +1,53 @@
+# Broker に届いたすべてのイベントを、ログに書き出すだけの受け手(Ch9-3)。make events が読む。
+# EVENT_DISPLAY_IMAGE は、make eventing が versions.env の値に置き換える
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-viewer
+  namespace: platform-events
+  labels: { app.kubernetes.io/name: event-viewer }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: event-viewer }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: event-viewer }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: event-display
+          image: EVENT_DISPLAY_IMAGE
+          ports:
+            - { name: http, containerPort: 8080 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: event-viewer
+  namespace: platform-events
+spec:
+  selector: { app.kubernetes.io/name: event-viewer }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+# filters を書かないと、すべてのイベントを受け取る
+apiVersion: eventing.knative.dev/v1
+kind: Trigger
+metadata:
+  name: event-viewer
+  namespace: platform-events
+spec:
+  broker: platform
+  subscriber:
+    ref: { apiVersion: v1, kind: Service, name: event-viewer }

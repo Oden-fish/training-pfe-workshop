@@ -120,4 +120,4 @@ Grafana の「DORA メトリクス: デプロイの頻度と変更のリード�
 
 - **記録の保存先**: PersistentVolume の中のファイルです。Pod を作り直しても残りますが、クラスターを消すと消えます。
 - **private のレジストリ**: イメージのラベルを読む認証の設定が要ります。`training-pfe-dora-metrics-service` の README を参照してください。
-- **Knative Eventing**: イベントの送り元や受け取り手が増えたら、間に仲介役(Broker)を置きます。「CloudEvents 連携」の回で扱います。
+- **Knative Eventing**: イベントの送り元や受け取り手が増えたら、間に仲介役(Broker)を置きます。[Ch9-3](03-cloudevents.md) で扱います。

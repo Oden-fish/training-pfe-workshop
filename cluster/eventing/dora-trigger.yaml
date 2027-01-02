@@ -1,0 +1,18 @@
+# DORA メトリクスのサービスが受け取るイベント(Ch9-3)
+apiVersion: eventing.knative.dev/v1
+kind: Trigger
+metadata:
+  name: dora-metrics
+  namespace: platform-events
+spec:
+  broker: platform
+  # 製品が送る元のイベントだけを受け取る。このサービス自身も CDEvents を Broker に送るので、
+  # dev.cdevents.* を条件に加えると、自分が送ったものが戻ってくる
+  filters:
+    - any:
+        - exact: { type: com.example.argocd.application.deployed.v1 }
+        - exact: { type: dev.tekton.event.pipelinerun.successful.v1 }
+        - exact: { type: dev.tekton.event.pipelinerun.failed.v1 }
+  subscriber:
+    ref: { apiVersion: v1, kind: Service, name: dora-metrics-service, namespace: dora }
+    uri: /events

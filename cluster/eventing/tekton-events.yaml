@@ -1,0 +1,10 @@
+# Tekton が、Task と Pipeline の実行の状態が変わるたびに、CloudEvents を Broker に送る(Ch9-3)。
+# make eventing が、Tekton(Ch3-2)が入っているときに、別の field manager で apply する
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-events
+  namespace: tekton-pipelines
+data:
+  formats: tektonv1
+  sink: http://broker-ingress.knative-eventing.svc.cluster.local/platform-events/platform
