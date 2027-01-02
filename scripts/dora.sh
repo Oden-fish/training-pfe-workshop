@@ -3,6 +3,7 @@
 #   APP_REGISTRY       イメージの取得元(例: docker.io/<namespace>)
 #   TAG                dora-metrics-service のイメージのタグ
 #   IMAGE_PREFIX       デプロイとして数えるイメージ(この文字列で始まるもの)
+#   EVENTS_SINK        記録を CDEvents にして送る先(Ch9-3 の Broker)。空のときは送らない
 #   REGISTRY_INSECURE  true のときは、HTTP のレジストリからもイメージの情報を読む
 set -euo pipefail
 
@@ -14,7 +15,7 @@ kind: Namespace
 metadata:
   name: dora
 ---
-# デプロイの記録(JSON Lines)の保存先
+# デプロイと CI の実行の記録(JSON Lines)の保存先
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -55,6 +56,8 @@ spec:
             - { name: http, containerPort: 8085 }
           env:
             - { name: DORA_DATA_FILE, value: /data/deployments.jsonl }
+            - { name: DORA_PIPELINE_RUNS_FILE, value: /data/pipelineruns.jsonl }
+            - { name: DORA_EVENTS_SINK, value: "${EVENTS_SINK:-}" }
             - { name: DORA_IMAGE_PREFIX, value: "${IMAGE_PREFIX}" }
             - { name: DORA_REGISTRY_INSECURE, value: "${REGISTRY_INSECURE:-false}" }
           livenessProbe:

@@ -266,10 +266,53 @@ DORA_REGISTRY_INSECURE ?= false
 .PHONY: dora
 dora: ## DORA メトリクスのサービスを入れ、Argo CD がデプロイを通知するようにする
 	@test -n "$(DORA_METRICS_SERVICE_TAG)" || { echo "versions.env の DORA_METRICS_SERVICE_TAG に、dora-metrics-service のイメージのタグを入れてください" >&2; exit 1; }
-	APP_REGISTRY='$(APP_REGISTRY)' TAG='$(DORA_METRICS_SERVICE_TAG)' IMAGE_PREFIX='$(DORA_IMAGE_PREFIX)' REGISTRY_INSECURE='$(DORA_REGISTRY_INSECURE)' \
-	  bash scripts/dora.sh | $(KUBECTL) apply --server-side -f -
-	$(KUBECTL) -n dora rollout status deployment/dora-metrics-service --timeout=300s
-	$(KUBECTL) apply --server-side --field-manager=workshop -f cluster/dora/argocd-notifications.yaml
+	@# Broker(Ch9-3)があれば、イベントを Broker 経由でやり取りする。無ければ、Argo CD から直接受け取る
+	@sink="$$($(KUBECTL) -n platform-events get broker.eventing.knative.dev platform > /dev/null 2>&1 && echo '$(EVENTS_BROKER_URL)' || true)"; \
+	  echo "イベントの経路: $${sink:-Argo CD から直接}"; \
+	  APP_REGISTRY='$(APP_REGISTRY)' TAG='$(DORA_METRICS_SERVICE_TAG)' IMAGE_PREFIX='$(DORA_IMAGE_PREFIX)' REGISTRY_INSECURE='$(DORA_REGISTRY_INSECURE)' EVENTS_SINK="$$sink" \
+	    bash scripts/dora.sh | $(KUBECTL) apply --server-side -f -; \
+	  $(KUBECTL) -n dora rollout status deployment/dora-metrics-service --timeout=300s; \
+	  sed "s#http://dora-metrics-service.dora/events#$${sink:-&}#" cluster/dora/argocd-notifications.yaml \
+	    | $(KUBECTL) apply --server-side --field-manager=workshop -f -
+
+KNATIVE_EVENTING_RELEASE := https://github.com/knative/eventing/releases/download/knative-$(KNATIVE_EVENTING_VERSION)
+EVENTS_BROKER_URL := http://broker-ingress.knative-eventing.svc.cluster.local/platform-events/platform
+
+.PHONY: eventing
+eventing: ## Knative Eventing と Broker を入れ、Argo CD と Tekton のイベントを Broker 経由にする(先に make dora)
+	@$(KUBECTL) get namespace dora > /dev/null 2>&1 || { echo "先に make dora を実行してください(Ch9-2)" >&2; exit 1; }
+	$(KUBECTL) apply --server-side -f $(KNATIVE_EVENTING_RELEASE)/eventing-crds.yaml
+	$(KUBECTL) wait crd -l knative.dev/crd-install=true --for=condition=Established --timeout=120s
+	@# --force-conflicts: make knative と同じ理由
+	$(KUBECTL) apply --server-side --force-conflicts -f $(KNATIVE_EVENTING_RELEASE)/eventing-core.yaml
+	$(KUBECTL) apply --server-side --force-conflicts -f $(KNATIVE_EVENTING_RELEASE)/in-memory-channel.yaml
+	$(KUBECTL) apply --server-side --force-conflicts -f $(KNATIVE_EVENTING_RELEASE)/mt-channel-broker.yaml
+	@# この教材で使わない機能は止めて、メモリを空ける
+	$(KUBECTL) -n knative-eventing scale deployment/job-sink statefulset/request-reply --replicas=0
+	$(KUBECTL) -n knative-eventing rollout status deployment --timeout=600s
+	$(KUBECTL) apply --server-side -f cluster/eventing/broker.yaml
+	$(KUBECTL) -n platform-events wait broker.eventing.knative.dev/platform --for=condition=Ready --timeout=180s
+	$(KUBECTL) apply --server-side -f cluster/eventing/dora-trigger.yaml
+	sed 's#EVENT_DISPLAY_IMAGE$$#$(KNATIVE_EVENT_DISPLAY_IMAGE)#' cluster/eventing/event-viewer.yaml | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n platform-events rollout status deployment/event-viewer --timeout=300s
+	$(KUBECTL) -n platform-events wait trigger.eventing.knative.dev --all --for=condition=Ready --timeout=180s
+	@if $(KUBECTL) get namespace tekton-pipelines > /dev/null 2>&1; then \
+	  $(KUBECTL) apply --server-side --field-manager=workshop -f cluster/eventing/tekton-events.yaml; \
+	else \
+	  echo "Tekton が入っていないので、Tekton のイベントは送りません(make tekton の後に、もう一度 make eventing を実行すると送ります)"; \
+	fi
+	$(MAKE) --no-print-directory dora
+
+.PHONY: events
+events: ## Broker に届いたイベントの一覧を表示する(時刻、種類、対象)
+	@$(KUBECTL) -n platform-events logs deployment/event-viewer --tail=-1 | bash scripts/events.sh
+
+.PHONY: undeploy-eventing
+undeploy-eventing: ## Knative Eventing と Broker を消し、Argo CD のイベントを DORA のサービスに直接送るように戻す
+	@KUBECTL="$(KUBECTL)" bash scripts/undeploy-eventing.sh \
+	  $(KNATIVE_EVENTING_RELEASE)/mt-channel-broker.yaml $(KNATIVE_EVENTING_RELEASE)/in-memory-channel.yaml \
+	  $(KNATIVE_EVENTING_RELEASE)/eventing-core.yaml $(KNATIVE_EVENTING_RELEASE)/eventing-crds.yaml
+	@if $(KUBECTL) get namespace dora > /dev/null 2>&1; then $(MAKE) --no-print-directory dora; fi
 
 ##@ 与信審査アプリ(Ch2-4)
 

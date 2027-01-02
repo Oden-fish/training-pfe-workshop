@@ -1,0 +1,26 @@
+# イベントの仲介役(Ch9-3)。make eventing が入れる。
+# 送る側(Argo CD、Tekton、DORA メトリクスのサービス)は Broker に送るだけで、誰が受け取るのかを知らない
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-events
+---
+# 入口: http://broker-ingress.knative-eventing.svc.cluster.local/platform-events/platform
+apiVersion: eventing.knative.dev/v1
+kind: Broker
+metadata:
+  name: platform
+  namespace: platform-events
+  annotations:
+    eventing.knative.dev/broker.class: MTChannelBasedBroker
+spec:
+  config:
+    apiVersion: v1
+    kind: ConfigMap
+    name: config-br-default-channel
+    namespace: knative-eventing
+  # 受け取る側がエラーを返したとき(止まっているときも)は、1 秒、2 秒、4 秒…と間隔を空けて 10 回まで送り直す(合わせて約 17 分)
+  delivery:
+    retry: 10
+    backoffPolicy: exponential
+    backoffDelay: PT1S

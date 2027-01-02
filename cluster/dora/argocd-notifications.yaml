@@ -1,5 +1,6 @@
 # Argo CD の通知の設定(Ch9)。与信審査アプリの同期が終わって正常に動いたら、DORA メトリクスのサービスに
-# CloudEvents を送る。make dora が、別の field manager で apply する
+# CloudEvents を送る。make dora が、別の field manager で apply する。
+# Broker(Ch9-3)があるときは、make dora が url を Broker の入口に置き換える
 apiVersion: v1
 kind: ConfigMap
 metadata:
