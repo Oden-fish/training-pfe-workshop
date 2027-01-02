@@ -8,3 +8,8 @@ resources:
   limits:
     cpu: "1"
     memory: 384Mi
+# Kafka の Pod を、root で動かさない設定(Kubernetes の Pod Security Standards の restricted)で作る。
+# Kyverno のルール(docs/extra/02-kyverno.md)も、これを求める
+extraEnvs:
+  - name: STRIMZI_POD_SECURITY_PROVIDER_CLASS
+    value: restricted

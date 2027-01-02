@@ -1,0 +1,22 @@
+# Kyverno の Helm の values(make kyverno)。勉強会のクラスター用に小さくする。
+# 使うのは、リソースを作るときの検査(admission controller)と、結果の一覧(reports controller)だけ
+admissionController:
+  replicas: 1
+  container:
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 512Mi }
+reportsController:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+# リソースを自動で作る・書き換える・消すルールは使わない
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+features:
+  # 例外(PolicyException)は、プラットフォームチームだけが置ける名前空間に限る
+  policyExceptions:
+    enabled: true
+    namespace: kyverno

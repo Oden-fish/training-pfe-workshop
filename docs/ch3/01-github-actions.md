@@ -5,7 +5,7 @@
 | きっかけ | 実行すること |
 |---|---|
 | PR | テスト(サービスは `make lint test`、chart は `make lint`) |
-| `main`、`release/*` への push | テストの後、レジストリに push(サービスは `make image`、chart は `make push`) |
+| `main`、`release/*` への push | テストの後、レジストリに push(サービスは `make image scan sign`、chart は `make push`) |
 | タグ `v1.2.3` | テストの後、chart はバージョン `1.2.3` を push。サービスはイメージを作り直さず、タグ `1.2.3` を追加する(Ch4-4) |
 
 | push するもの | 名前とタグ |
@@ -68,6 +68,8 @@ bash scripts/setup-ci.sh   # トークンの入力を求められる
 gh run list --repo "$GH_OWNER/training-pfe-loan-status-service"
 gh run watch --repo "$GH_OWNER/training-pfe-loan-status-service"
 ```
+
+> サービスの `publish` では、push(`make image`)に続けて、脆弱性の検査(`make scan`)と署名(`make sign`)も動きます。署名の鍵はまだ登録していないので、`署名しません` という警告が出ますが、そのままで構いません。[追加3](../extra/03-supply-chain.md) で使います。
 
 `publish` のジョブが終わったら、イメージができています。
 

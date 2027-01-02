@@ -3,7 +3,7 @@
 GitHub Actions と同じ CI を、クラスターの中の Tekton で動かします。GitHub Actions を使えない環境でも、この Pipeline だけでテストから push までできます。
 
 ```
-clone ──▶ test(make lint test)──▶ publish(make image)
+clone ──▶ test(make lint test)──▶ publish(make image scan sign)
 ```
 
 どちらも各リポジトリの `Makefile` を呼ぶだけなので、処理の中身は同じです。`make` を実行するコンテナには、そのリポジトリの Dev Container と同じイメージを使います。
