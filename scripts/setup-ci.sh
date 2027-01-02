@@ -50,3 +50,9 @@ for repo in "${REPOS[@]}"; do
   gh variable set REGISTRY_USERNAME --repo "$OWNER/$repo" --body "$REGISTRY_USERNAME"
   printf '%s' "$token" | gh secret set REGISTRY_PASSWORD --repo "$OWNER/$repo"
 done
+
+# 環境リポジトリは push しないので、イメージの取得元の変数だけを登録する(make policy が使う)
+repo=training-pfe-loan-screening-environments
+echo "== ${OWNER}/${repo}(変数だけ)"
+gh variable set IMAGE_REGISTRY --repo "$OWNER/$repo" --body "$IMAGE_REGISTRY"
+gh variable set IMAGE_NAMESPACE --repo "$OWNER/$repo" --body "$IMAGE_NAMESPACE"

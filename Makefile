@@ -85,6 +85,7 @@ GITOPS_REPO_URL ?= $(GIT_BASE)/training-pfe-platform-gitops
 GITOPS_REVISION ?= main
 ENVIRONMENTS_REPO_URL ?= $(GIT_BASE)/training-pfe-loan-screening-environments
 ENVIRONMENTS_REVISION ?= main
+POLICIES_REPO_URL ?= $(GIT_BASE)/training-pfe-platform-policies
 # 環境ごとの名前空間(Argo CD が作る)
 ENVIRONMENTS := dev staging production
 
@@ -110,9 +111,14 @@ gitops: ## root の Application を作り、platform-gitops と環境リポジ�
 	@# 判定を自動にしているのは、Ch5 の後に make gitops を実行し直したときに、API(と、それを使うデータ)を消さないため
 	@PLATFORM_APIS_ENABLED="$$($(KUBECTL) get crd configurations.pkg.crossplane.io > /dev/null 2>&1 && echo true || echo false)"; \
 	  echo "プラットフォームの API(Crossplane): $$PLATFORM_APIS_ENABLED"; \
+	  POLICIES_ENABLED="$$($(KUBECTL) get crd validatingpolicies.policies.kyverno.io > /dev/null 2>&1 && echo true || echo false)"; \
+	  echo "ポリシー(Kyverno): $$POLICIES_ENABLED"; \
+	  SIGNATURES_ENABLED="$$([ "$$POLICIES_ENABLED" = true ] && $(KUBECTL) -n kyverno get configmap cosign-public-key > /dev/null 2>&1 && echo true || echo false)"; \
+	  echo "イメージの署名のルール: $$SIGNATURES_ENABLED"; \
 	  GITOPS_REPO_URL='$(GITOPS_REPO_URL)' GITOPS_REVISION='$(GITOPS_REVISION)' \
 	  ENVIRONMENTS_REPO_URL='$(ENVIRONMENTS_REPO_URL)' ENVIRONMENTS_REVISION='$(ENVIRONMENTS_REVISION)' \
 	  APP_REGISTRY='$(APP_REGISTRY)' PLATFORM_APIS_ENABLED="$$PLATFORM_APIS_ENABLED" \
+	  POLICIES_REPO_URL='$(POLICIES_REPO_URL)' POLICIES_ENABLED="$$POLICIES_ENABLED" SIGNATURES_ENABLED="$$SIGNATURES_ENABLED" \
 	  bash scripts/gitops-root.sh | $(KUBECTL) apply --server-side -f -
 	$(KUBECTL) -n argocd get applications
 
@@ -342,6 +348,66 @@ backstage-token: ## Backstage が環境リポジトリに PR を出すための�
 .PHONY: undeploy-backstage
 undeploy-backstage: ## Backstage と、登録したトークンを消す
 	$(KUBECTL) delete namespace backstage --ignore-not-found
+
+##@ ポリシーとサプライチェーン
+
+KYVERNO_CHARTS := https://kyverno.github.io/kyverno
+
+.PHONY: kyverno
+kyverno: ## Kyverno を入れる(ルールは、make gitops の後に Argo CD が入れる)
+	$(HELM) upgrade --install kyverno kyverno --repo $(KYVERNO_CHARTS) --version $(KYVERNO_CHART_VERSION) \
+	  --namespace kyverno --create-namespace -f cluster/kyverno/values.yaml --wait --timeout 10m
+	$(KUBECTL) -n kyverno rollout status deployment --timeout=300s
+
+.PHONY: policy-report
+policy-report: ## Kyverno の検査の結果のうち、違反しているものを表示する
+	@$(KUBECTL) get policyreports.wgpolicyk8s.io -A -o go-template='{{range .items}}{{$$ns := .metadata.namespace}}{{$$scope := .scope}}{{range .results}}{{if ne .result "pass"}}{{printf "%s\t%s/%s\t%s\t%s\t%s\n" $$ns $$scope.kind $$scope.name .result .policy .message}}{{end}}{{end}}{{end}}' \
+	  | sort | awk -F '\t' 'BEGIN { OFS = "  " } { $$1 = $$1; print; n++ } END { if (n == 0) print "違反はありません" }'
+
+.PHONY: undeploy-kyverno
+undeploy-kyverno: ## Kyverno とルールを消す
+	$(KUBECTL) -n argocd delete application platform-policies platform-policies-signatures --ignore-not-found --wait=false
+	$(HELM) uninstall kyverno --namespace kyverno --ignore-not-found --wait --timeout 5m
+	$(KUBECTL) delete namespace kyverno --ignore-not-found
+
+COSIGN := $(CURDIR)/bin/cosign-$(COSIGN_VERSION)
+SIGNING_KEY_DIR := $(CURDIR)/.signing
+
+.PHONY: signing-key
+signing-key: $(COSIGN) ## イメージの署名の鍵を作り、GitHub、Tekton、Kyverno に登録する(GitHub に登録しないときは GITHUB=false)
+	@KUBECTL='$(KUBECTL)' COSIGN='$(COSIGN)' KEY_DIR='$(SIGNING_KEY_DIR)' bash scripts/signing-key.sh
+
+.PHONY: verify-image
+verify-image: $(COSIGN) ## イメージの署名と SBOM を確かめる(例: make verify-image IMAGE=docker.io/<namespace>/loan-status-service:sha-1234567)
+	@test -n "$(IMAGE)" || { echo "IMAGE=<イメージ> を指定してください" >&2; exit 1; }
+	$(COSIGN) verify --key $(SIGNING_KEY_DIR)/cosign.pub --insecure-ignore-tlog=true $(COSIGN_ARGS) $(IMAGE) > /dev/null
+	$(COSIGN) verify-attestation --type cyclonedx --key $(SIGNING_KEY_DIR)/cosign.pub --insecure-ignore-tlog=true $(COSIGN_ARGS) $(IMAGE) > /dev/null
+
+$(COSIGN):
+	mkdir -p $(dir $@)
+	arch=$$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/'); \
+	  curl -fsSLo $@.tmp "https://github.com/sigstore/cosign/releases/download/$(COSIGN_VERSION)/cosign-$$(uname -s | tr '[:upper:]' '[:lower:]')-$$arch"
+	chmod +x $@.tmp
+	mv $@.tmp $@
+
+SONARQUBE_URL := http://sonarqube.localhost:8080
+
+.PHONY: sonarqube
+sonarqube: ## SonarQube を入れ、CI が使うトークンを作る(http://sonarqube.localhost:8080/。メモリを約 2 GB 使う)
+	@TAG='$(SONARQUBE_IMAGE_TAG)' bash scripts/sonarqube.sh | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n sonarqube rollout status deployment/sonarqube --timeout=900s
+	@KUBECTL='$(KUBECTL)' SONARQUBE_URL='$(SONARQUBE_URL)' bash scripts/sonarqube-setup.sh
+	@echo
+	@echo "画面: $(SONARQUBE_URL)/(ユーザー名は admin。パスワードは make sonarqube-password)"
+
+.PHONY: sonarqube-password
+sonarqube-password: ## SonarQube の admin のパスワードを表示する
+	@$(KUBECTL) -n sonarqube get secret sonarqube-admin -o jsonpath='{.data.password}' | base64 -d; echo
+
+.PHONY: undeploy-sonarqube
+undeploy-sonarqube: ## SonarQube と、CI に渡したトークンを消す(解析の結果も消える)
+	$(KUBECTL) delete namespace sonarqube --ignore-not-found
+	$(KUBECTL) -n ci delete secret sonarqube --ignore-not-found
 
 ##@ 与信審査アプリ(Ch2-4)
 

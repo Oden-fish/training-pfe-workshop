@@ -1,0 +1,4 @@
+# make signing-key が作る、イメージの署名の鍵(秘密鍵とパスワード)。コミットしない
+/.signing/
+# make が取得する道具(cosign)
+/bin/
