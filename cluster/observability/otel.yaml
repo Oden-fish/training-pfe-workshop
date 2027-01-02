@@ -1,0 +1,78 @@
+# アプリのトレースとメトリクスの受け口(OpenTelemetry Collector)。
+# アプリはここに送るだけで、保存先(Jaeger、Prometheus)を知らない。保存先を変えるときは、ここだけを変える
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otel
+  namespace: observability
+spec:
+  mode: deployment
+  replicas: 1
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  config:
+    receivers:
+      otlp:
+        protocols:
+          grpc: { endpoint: "0.0.0.0:4317" }
+          http: { endpoint: "0.0.0.0:4318" }
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 20
+      # Kubernetes のヘルスチェックのリクエストは、数が多くて調べる役に立たないので捨てる
+      filter/probes:
+        error_mode: ignore
+        traces:
+          span:
+            - IsMatch(attributes["user_agent.original"], "^kube-probe/")
+            - IsMatch(attributes["http.user_agent"], "^kube-probe/")
+      batch: {}
+    exporters:
+      otlp/jaeger:
+        endpoint: jaeger.observability:4317
+        tls: { insecure: true }
+      otlphttp/prometheus:
+        endpoint: http://monitoring-prometheus.observability:9090/api/v1/otlp
+        tls: { insecure: true }
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, filter/probes, batch]
+          exporters: [otlp/jaeger]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlphttp/prometheus]
+---
+# 自動計装の設定。アプリの Pod に次のアノテーションがあると、Operator が計装の部品と環境変数(送り先など)を入れる。
+#   instrumentation.opentelemetry.io/inject-java: observability/default     Java
+#   instrumentation.opentelemetry.io/inject-nodejs: observability/default   Node.js
+#   instrumentation.opentelemetry.io/inject-sdk: observability/default      環境変数だけ(Go など、コードで計装するもの)
+apiVersion: opentelemetry.io/v1alpha1
+kind: Instrumentation
+metadata:
+  name: default
+  namespace: observability
+spec:
+  exporter:
+    # OTLP/HTTP(Java と Node.js の自動計装の既定のプロトコル)
+    endpoint: http://otel-collector.observability:4318
+  propagators: [tracecontext, baggage]
+  # すべてのリクエストを記録する。本番では、割合を下げる(argument: "0.1" など)
+  sampler:
+    type: parentbased_traceidratio
+    argument: "1"
+  env:
+    - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+    # ログは送らない(kubectl logs で見る)
+    - { name: OTEL_LOGS_EXPORTER, value: none }
+  nodejs:
+    env:
+      # 細かすぎる区間(ファイル、DNS、TCP の接続)は記録しない
+      - { name: OTEL_NODE_DISABLED_INSTRUMENTATIONS, value: "fs,dns,net" }
+      # クラウドの情報を調べない(KinD では接続できず、起動のときに警告が出る)
+      - { name: OTEL_NODE_RESOURCE_DETECTORS, value: "env,host,os" }

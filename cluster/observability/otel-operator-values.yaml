@@ -1,0 +1,15 @@
+# OpenTelemetry Operator の Helm chart の values(make observability で使う)
+fullnameOverride: opentelemetry-operator
+manager:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+# webhook の証明書は chart が作る(cert-manager を入れなくて済むようにするため)
+admissionWebhooks:
+  certManager:
+    enabled: false
+  autoGenerateCert:
+    enabled: true
+    # 作り直さない。既定(true)では make observability を実行するたびに証明書が変わり、
+    # 動いている Operator と食い違って、次の apply が失敗する
+    recreate: false

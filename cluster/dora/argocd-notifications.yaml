@@ -1,0 +1,42 @@
+# Argo CD の通知の設定(Ch9)。与信審査アプリの同期が終わって正常に動いたら、DORA メトリクスのサービスに
+# CloudEvents を送る。make dora が、別の field manager で apply する
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+data:
+  service.webhook.dora: |
+    url: http://dora-metrics-service.dora/events
+    headers:
+      - name: Content-Type
+        value: application/cloudevents+json
+  # 送る内容。DORA メトリクスのサービスが、サービスごとの CDEvents(service.deployed)に変換する
+  template.application-deployed: |
+    webhook:
+      dora:
+        method: POST
+        body: |
+          {
+            "specversion": "1.0",
+            "id": "{{.app.metadata.uid}}-{{.app.status.operationState.finishedAt}}",
+            "source": "/argocd/applications/{{.app.metadata.name}}",
+            "type": "com.example.argocd.application.deployed.v1",
+            "time": "{{(call .time.Now).UTC.Format "2006-01-02T15:04:05Z"}}",
+            "datacontenttype": "application/json",
+            "data": {
+              "application": {{toJson .app.metadata.name}},
+              "environment": {{toJson (index .app.metadata.labels "environment")}},
+              "images": {{toJson .app.status.summary.images}}
+            }
+          }
+  # 送る条件。同じ同期では 1 回だけ送る(oncePer)。カナリアの途中は Suspended なので、100% になるまで送らない
+  trigger.on-deployed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+      oncePer: app.status.operationState.finishedAt
+      send: [application-deployed]
+  # このラベルの Application は、アノテーションを付けなくても通知する
+  subscriptions: |
+    - recipients: [dora]
+      triggers: [on-deployed]
+      selector: app.kubernetes.io/part-of=loan-screening-application
