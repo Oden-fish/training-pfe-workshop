@@ -240,6 +240,37 @@ undeploy-knative: ## Knative Serving と、make knative-app で動かしたも�
 	  $(KNATIVE_NET_GATEWAY_API_RELEASE)/net-gateway-api.yaml \
 	  $(KNATIVE_SERVING_RELEASE)/serving-core.yaml $(KNATIVE_SERVING_RELEASE)/serving-crds.yaml
 
+##@ 観測(Ch9)
+
+PROMETHEUS_CHARTS := https://prometheus-community.github.io/helm-charts
+OTEL_CHARTS := https://open-telemetry.github.io/opentelemetry-helm-charts
+
+.PHONY: observability
+observability: ## 監視スタック(Prometheus、Grafana、Jaeger、OpenTelemetry)を入れる
+	$(HELM) upgrade --install monitoring kube-prometheus-stack --repo $(PROMETHEUS_CHARTS) --version $(KUBE_PROMETHEUS_STACK_CHART_VERSION) \
+	  --namespace observability --create-namespace -f cluster/observability/kube-prometheus-stack-values.yaml --wait --timeout 20m
+	$(HELM) upgrade --install opentelemetry-operator opentelemetry-operator --repo $(OTEL_CHARTS) --version $(OTEL_OPERATOR_CHART_VERSION) \
+	  --namespace observability -f cluster/observability/otel-operator-values.yaml --wait --timeout 5m
+	sed 's/JAEGER_VERSION/$(JAEGER_VERSION)/' cluster/observability/jaeger.yaml | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) apply --server-side -f cluster/observability/otel.yaml -f cluster/observability/httproutes.yaml
+	$(KUBECTL) -n observability create configmap loan-screening-dashboards --from-file=cluster/observability/dashboards/ --dry-run=client -o yaml \
+	  | $(KUBECTL) label --local -f - grafana_dashboard=1 -o yaml | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n observability rollout status deployment/jaeger --timeout=300s
+	timeout 60 bash -c 'until $(KUBECTL) -n observability get deployment otel-collector > /dev/null 2>&1; do sleep 2; done'
+	$(KUBECTL) -n observability rollout status deployment/otel-collector --timeout=300s
+
+# DORA メトリクスに数えるイメージ(この文字列で始まるもの)
+DORA_IMAGE_PREFIX ?= $(APP_REGISTRY)/loan-
+DORA_REGISTRY_INSECURE ?= false
+
+.PHONY: dora
+dora: ## DORA メトリクスのサービスを入れ、Argo CD がデプロイを通知するようにする
+	@test -n "$(DORA_METRICS_SERVICE_TAG)" || { echo "versions.env の DORA_METRICS_SERVICE_TAG に、dora-metrics-service のイメージのタグを入れてください" >&2; exit 1; }
+	APP_REGISTRY='$(APP_REGISTRY)' TAG='$(DORA_METRICS_SERVICE_TAG)' IMAGE_PREFIX='$(DORA_IMAGE_PREFIX)' REGISTRY_INSECURE='$(DORA_REGISTRY_INSECURE)' \
+	  bash scripts/dora.sh | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n dora rollout status deployment/dora-metrics-service --timeout=300s
+	$(KUBECTL) apply --server-side --field-manager=workshop -f cluster/dora/argocd-notifications.yaml
+
 ##@ 与信審査アプリ(Ch2-4)
 
 APP_RELEASE := loan

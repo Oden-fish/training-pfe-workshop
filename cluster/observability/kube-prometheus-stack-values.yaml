@@ -1,0 +1,78 @@
+# kube-prometheus-stack の Helm chart の values(make observability で使う)。勉強会のクラスター用に小さくする。
+# 入れるもの: Prometheus Operator、Prometheus、Grafana、kube-state-metrics
+fullnameOverride: monitoring
+
+# 通知(Alertmanager)とノードのメトリクスは、勉強会では使わない
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+# KinD では取れないか、使わない制御プレーンのメトリクス
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+coreDns:
+  enabled: false
+# 用意されているルール(アラートと、その集計)は、上の部品が無いと大半が意味を持たない
+defaultRules:
+  create: false
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 12h
+    # OTel Collector から、メトリクスを OTLP で受け取る
+    enableOTLPReceiver: true
+    otlp:
+      # どのサービス、どの環境のメトリクスかを、ラベルで選べるようにする
+      promoteResourceAttributes:
+        - service.name
+        - k8s.namespace.name
+        - k8s.pod.name
+    # この chart のラベルが無い ServiceMonitor / PodMonitor も読む(アプリチームが、自分の名前空間に作れるようにする)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 50m, memory: 300Mi }
+      limits: { memory: 1Gi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+grafana:
+  # 勉強会の KinD の中だけで使うので、ログインなしで見られるようにする
+  grafana.ini:
+    auth:
+      disable_login_form: true
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    plugins:
+      # 起動した後に、追加のプラグインをインターネットから入れない(Prometheus は組み込まれている)
+      preinstall_disabled: true
+  # 用意されている Kubernetes のダッシュボードは多いので入れない。cluster/observability/dashboards/ のものだけを使う
+  defaultDashboardsEnabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+    datasources:
+      enabled: true
+  # Jaeger はデータソースに入れない。Grafana のデータソースが使う古い API が、Jaeger v2.21 で無くなったため。
+  # トレースは Jaeger の画面(http://jaeger.localhost:8080/)で見る
+  # 上限を小さくしすぎると、起動のときにメモリの回収を繰り返して CPU を使い切り、クラスター全体が遅くなる(384Mi で確認)
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 1Gi }

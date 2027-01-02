@@ -1,0 +1,50 @@
+# Jaeger v2。トレースの受け取り、保存、画面を 1 つの Pod で動かす。
+# 保存先はメモリなので、Pod を作り直すとトレースは消える(本番では、OpenSearch や Cassandra などに保存する)。
+# image のタグは、make observability が versions.env の JAEGER_VERSION で上書きする
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+  namespace: observability
+  labels: { app.kubernetes.io/name: jaeger }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: jaeger }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: jaeger }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: jaeger
+          image: docker.io/jaegertracing/jaeger:JAEGER_VERSION
+          ports:
+            - { name: otlp-grpc, containerPort: 4317 }
+            - { name: http, containerPort: 16686 }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  namespace: observability
+  labels: { app.kubernetes.io/name: jaeger }
+spec:
+  selector: { app.kubernetes.io/name: jaeger }
+  ports:
+    - { name: otlp-grpc, port: 4317, targetPort: otlp-grpc }
+    - { name: http, port: 16686, targetPort: http }
