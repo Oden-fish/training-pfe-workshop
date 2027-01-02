@@ -247,17 +247,23 @@ OTEL_CHARTS := https://open-telemetry.github.io/opentelemetry-helm-charts
 
 .PHONY: observability
 observability: ## 監視スタック(Prometheus、Grafana、Jaeger、OpenTelemetry)を入れる
+	@# --force-conflicts: make observability-stop で 0 台にしたものを、元の台数に戻すため
 	$(HELM) upgrade --install monitoring kube-prometheus-stack --repo $(PROMETHEUS_CHARTS) --version $(KUBE_PROMETHEUS_STACK_CHART_VERSION) \
-	  --namespace observability --create-namespace -f cluster/observability/kube-prometheus-stack-values.yaml --wait --timeout 20m
+	  --namespace observability --create-namespace -f cluster/observability/kube-prometheus-stack-values.yaml --force-conflicts --wait --timeout 20m
 	$(HELM) upgrade --install opentelemetry-operator opentelemetry-operator --repo $(OTEL_CHARTS) --version $(OTEL_OPERATOR_CHART_VERSION) \
 	  --namespace observability -f cluster/observability/otel-operator-values.yaml --wait --timeout 5m
-	sed 's/JAEGER_VERSION/$(JAEGER_VERSION)/' cluster/observability/jaeger.yaml | $(KUBECTL) apply --server-side -f -
+	sed 's/JAEGER_VERSION/$(JAEGER_VERSION)/' cluster/observability/jaeger.yaml | $(KUBECTL) apply --server-side --force-conflicts -f -
 	$(KUBECTL) apply --server-side -f cluster/observability/otel.yaml -f cluster/observability/httproutes.yaml
 	$(KUBECTL) -n observability create configmap loan-screening-dashboards --from-file=cluster/observability/dashboards/ --dry-run=client -o yaml \
 	  | $(KUBECTL) label --local -f - grafana_dashboard=1 -o yaml | $(KUBECTL) apply --server-side -f -
 	$(KUBECTL) -n observability rollout status deployment/jaeger --timeout=300s
 	timeout 60 bash -c 'until $(KUBECTL) -n observability get deployment otel-collector > /dev/null 2>&1; do sleep 2; done'
 	$(KUBECTL) -n observability rollout status deployment/otel-collector --timeout=300s
+
+.PHONY: observability-stop
+observability-stop: ## 監視スタックのうち、メモリを多く使うもの(Prometheus、Grafana、Jaeger)を止める。make observability で戻る
+	$(KUBECTL) -n observability patch prometheus.monitoring.coreos.com monitoring-prometheus --type merge -p '{"spec":{"replicas":0}}'
+	$(KUBECTL) -n observability scale deployment/monitoring-grafana deployment/jaeger --replicas=0
 
 # DORA メトリクスに数えるイメージ(この文字列で始まるもの)
 DORA_IMAGE_PREFIX ?= $(APP_REGISTRY)/loan-
@@ -313,6 +319,29 @@ undeploy-eventing: ## Knative Eventing と Broker を消し、Argo CD のイベ�
 	  $(KNATIVE_EVENTING_RELEASE)/mt-channel-broker.yaml $(KNATIVE_EVENTING_RELEASE)/in-memory-channel.yaml \
 	  $(KNATIVE_EVENTING_RELEASE)/eventing-core.yaml $(KNATIVE_EVENTING_RELEASE)/eventing-crds.yaml
 	@if $(KUBECTL) get namespace dora > /dev/null 2>&1; then $(MAKE) --no-print-directory dora; fi
+
+##@ 開発者ポータル(Backstage)
+
+BACKSTAGE_URL ?= http://backstage.localhost:8080
+# カタログを読むリポジトリと、PR を出す環境リポジトリの Owner。既定は、このリポジトリと同じ Owner
+GITHUB_OWNER ?= $(notdir $(GIT_BASE))
+
+.PHONY: backstage
+backstage: ## Backstage を入れる(http://backstage.localhost:8080/)
+	@test -n "$(BACKSTAGE_TAG)" || { echo "versions.env の BACKSTAGE_TAG に、backstage-dev-portal のイメージのタグを入れてください" >&2; exit 1; }
+	@APP_REGISTRY='$(APP_REGISTRY)' TAG='$(BACKSTAGE_TAG)' GITHUB_OWNER='$(GITHUB_OWNER)' BASE_URL='$(BACKSTAGE_URL)' \
+	  bash scripts/backstage.sh | $(KUBECTL) apply --server-side -f -
+	$(KUBECTL) -n backstage rollout status deployment/backstage --timeout=600s
+	@echo
+	@echo "画面: $(BACKSTAGE_URL)/"
+
+.PHONY: backstage-token
+backstage-token: ## Backstage が環境リポジトリに PR を出すためのトークンを登録する(入力を求める。先に make backstage)
+	@KUBECTL='$(KUBECTL)' bash scripts/backstage-token.sh
+
+.PHONY: undeploy-backstage
+undeploy-backstage: ## Backstage と、登録したトークンを消す
+	$(KUBECTL) delete namespace backstage --ignore-not-found
 
 ##@ 与信審査アプリ(Ch2-4)
 

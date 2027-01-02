@@ -28,6 +28,7 @@ REPOS=(
   training-pfe-loan-portal-service
   training-pfe-bespoke-dev-portal-service
   training-pfe-dora-metrics-service
+  training-pfe-backstage-dev-portal
   training-pfe-helm-loan-screening-application
   # Crossplane の Configuration パッケージ(Ch5)
   training-pfe-platform-apis

@@ -145,6 +145,12 @@ make traffic BASE_URL=http://dev.localhost:8080 COUNT=200
 
 環境リポジトリの `observability.enabled` を `false` にすると、Pod が作り直され、計装が外れます。
 
+監視スタックは、次のコマンドで止められます。メモリを多く使う Prometheus、Grafana、Jaeger だけを止めるので、メモリを空けたいときに使います。`make observability` で元に戻ります(Jaeger のトレースは、止めると消えます)。
+
+```bash
+make observability-stop
+```
+
 ## うまくいかないとき
 
 | 症状 | 原因と確かめ方 |
